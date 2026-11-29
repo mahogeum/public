@@ -234,6 +234,7 @@ main {
 
   var storageOK = true;
   var state = { filter: 'all', shuffle: false, seed: 20261117, pos: 0, st: {}, bm: {}, theme: 'light', order: [] };
+  var retrySt = {}; // '✗ 오답' 다시 풀기 모드의 임시 상태 (진입할 때마다 비움 → 답·해설 가림)
 
   function load() {
     try {
@@ -297,7 +298,10 @@ main {
     else state.pos = 0;
     renderChips(); renderCard(); if (scroll) scrollTop();
   }
-  function applyFilter(k) { state.filter = k; state.pos = 0; refresh(false, true); save(); }
+  function applyFilter(k) {
+    if (k === 'wrong') retrySt = {}; // 오답 다시 풀기: 미풀이 상태(답·해설 가림)로 새로 시작
+    state.filter = k; state.pos = 0; refresh(false, true); save();
+  }
 
   function stats() {
     var done = 0, ok = 0, ng = 0, i, r;
@@ -351,6 +355,20 @@ main {
     return '<div class="fig"><img src="' + IMGS[idx] + '" alt="문항 원본" data-zoom="1"></div>';
   }
 
+  function recOf(idx) {
+    // 오답 다시 풀기 모드에서는 저장된 오답 기록 대신 이번 판의 임시 기록만 읽는다
+    return state.filter === 'wrong' ? (retrySt[idx] || null) : (state.st[idx] || null);
+  }
+  function setRec(idx, obj) {
+    if (state.filter === 'wrong') {
+      // 오답 목록의 '틀린 기록'은 그대로 남기고, 이번 판 결과만 임시로 기록
+      retrySt[idx] = obj;
+      return;
+    }
+    state.st[idx] = obj;
+    save();
+  }
+
   function renderCard() {
     var main = el('main'), total = state.order.length;
     if (!total) {
@@ -364,7 +382,7 @@ main {
     if (state.pos < 0) state.pos = 0;
 
     var idx = state.order[state.pos], it = ITEMS[idx], u = unitOf(it);
-    var rec = state.st[idx] || null, bm = !!state.bm[idx];
+    var rec = recOf(idx), bm = !!state.bm[idx];
     var answered = !!(rec && (rec.c === 1 || rec.c === -1));
     var revealed = !!(rec && rec.c === 0);
     var open = answered || revealed;
@@ -426,8 +444,8 @@ main {
         var pick = parseInt(b.getAttribute('data-k'), 10);
         if (!(it.aa && it.aa.length) && it.a < 0) {
           // 원문에 정답 표시가 없는 문항: 선택만 기록하고 스스로 채점
-          state.st[idx] = { s: pick, c: 0 };
-          save(); buzz(10); renderCard(); renderChips();
+          setRec(idx, { s: pick, c: 0 });
+          buzz(10); renderCard(); renderChips();
           var exx = el('exp');
           if (exx) setTimeout(function () {
             var rr = exx.getBoundingClientRect();
@@ -437,8 +455,8 @@ main {
         }
         var okIdx = (it.aa && it.aa.length) ? it.aa : [it.a];
         var isRight = okIdx.indexOf(pick) >= 0;
-        state.st[idx] = { s: pick, c: isRight ? 1 : -1 };
-        save(); buzz(isRight ? 14 : [18, 40, 18]);
+        setRec(idx, { s: pick, c: isRight ? 1 : -1 });
+        buzz(isRight ? 14 : [18, 40, 18]);
         renderCard(); renderChips();
         var ex = el('exp');
         if (ex) setTimeout(function () {
@@ -459,14 +477,14 @@ main {
   }
 
   function markSelf0(idx) {
-    state.st[idx] = { s: -1, c: 0 };
-    save(); buzz(10); renderCard(); renderChips();
+    setRec(idx, { s: -1, c: 0 });
+    buzz(10); renderCard(); renderChips();
   }
 
   function markSelf(idx, c) {
-    var r = state.st[idx] || { s: -1, c: 0 };
-    state.st[idx] = { s: r.s, c: c };
-    save(); buzz(c === 1 ? 12 : 20);
+    var r = recOf(idx) || { s: -1, c: 0 };
+    setRec(idx, { s: r.s, c: c });
+    buzz(c === 1 ? 12 : 20);
     renderCard(); renderChips();
   }
 
@@ -507,7 +525,7 @@ main {
     el('btnNext').textContent = (total > 0 && state.pos >= total - 1) ? '마치기 ✓' : '다음 ▶';
     el('btnNext').disabled = total === 0;
     var idx = state.order[state.pos];
-    var rec = idx !== undefined ? state.st[idx] : null;
+    var rec = idx !== undefined ? recOf(idx) : null;
     var untouched = total > 0 && !rec;
     el('btnReveal').disabled = !untouched;
     el('btnReveal').style.display = untouched ? '' : 'none';
@@ -559,8 +577,8 @@ main {
   el('btnReveal').addEventListener('click', function () {
     var idx = state.order[state.pos];
     if (idx === undefined) return;
-    state.st[idx] = { s: -1, c: 0 };
-    save(); renderCard(); renderChips();
+    setRec(idx, { s: -1, c: 0 });
+    renderCard(); renderChips();
   });
   el('btnTheme').addEventListener('click', function () {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';

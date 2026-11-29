@@ -175,6 +175,7 @@ main {
   box-shadow: var(--shadow);
 }
 .bar #btnNext { flex: 1.3 1 0; background: var(--brand); border-color: var(--brand); color: var(--brandink); }
+.bar #btnNext.retrygo { background: var(--bad); border-color: var(--bad); color: var(--brandink); }
 .bar button:disabled { opacity: .38; }
 .bar #btnReveal { font-size: 15px; }
 
@@ -233,7 +234,8 @@ main {
   var KEY = 'circ_gangjo_v1';
 
   var storageOK = true;
-  var state = { filter: 'all', shuffle: false, seed: 20261117, pos: 0, st: {}, bm: {}, theme: 'light', order: [] };
+  var state = { filter: 'all', shuffle: false, seed: 20261117, pos: 0, st: {}, ew: {}, bm: {}, theme: 'light', order: [] };
+  var retrySt = {}; // '↻ 오답만 풀기' 이번 판의 임시 상태 (진입할 때마다 비움 → 답·해설 가림)
 
   function load() {
     try {
@@ -242,6 +244,9 @@ main {
       var o = JSON.parse(raw);
       if (!o || typeof o !== 'object') return;
       state.st = o.st || {}; state.bm = o.bm || {};
+      state.ew = o.ew || {};
+      // 예전 저장본 호환: 틀린 기록(c === -1)을 영구 오답 기록 ew로 옮겨 담는다
+      for (var k in state.st) { if (state.st[k] && state.st[k].c === -1) state.ew[k] = 1; }
       state.theme = o.theme === 'dark' ? 'dark' : 'light';
       state.filter = typeof o.filter === 'string' ? o.filter : 'all';
       state.shuffle = !!o.shuffle; state.seed = o.seed || state.seed;
@@ -250,7 +255,7 @@ main {
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
-        st: state.st, bm: state.bm, theme: state.theme,
+        st: state.st, ew: state.ew, bm: state.bm, theme: state.theme,
         filter: state.filter, shuffle: state.shuffle, seed: state.seed
       }));
     } catch (e) { storageOK = false; }
@@ -284,7 +289,8 @@ main {
       it = ITEMS[i];
       if (state.filter.indexOf('u') === 0) { if (it.u !== state.filter.slice(1)) continue; }
       else if (state.filter === 'bm') { if (!state.bm[i]) continue; }
-      else if (state.filter === 'wrong') { var r = state.st[i]; if (!r || r.c !== -1) continue; }
+      else if (state.filter === 'wrong') { if (!state.ew[i]) continue; }
+      else if (state.filter === 'retry') { var r = state.st[i]; if (!r || r.c !== -1) continue; }
       out.push(i);
     }
     if (state.shuffle) out = shuffleArr(out, state.seed);
@@ -297,7 +303,10 @@ main {
     else state.pos = 0;
     renderChips(); renderCard(); if (scroll) scrollTop();
   }
-  function applyFilter(k) { state.filter = k; state.pos = 0; refresh(false, true); save(); }
+  function applyFilter(k) {
+    if (k === 'retry') retrySt = {}; // 오답만 풀기: 미풀이 상태(답·해설 가림)로 새로 시작
+    state.filter = k; state.pos = 0; refresh(false, true); save();
+  }
 
   function stats() {
     var done = 0, ok = 0, ng = 0, i, r;
@@ -313,7 +322,8 @@ main {
       if (k === 'all') n++;
       else if (k.indexOf('u') === 0) { if (ITEMS[i].u === k.slice(1)) n++; }
       else if (k === 'bm') { if (state.bm[i]) n++; }
-      else if (k === 'wrong') { r = state.st[i]; if (r && r.c === -1) n++; }
+      else if (k === 'wrong') { if (state.ew[i]) n++; }
+      else if (k === 'retry') { r = state.st[i]; if (r && r.c === -1) n++; }
     }
     return n;
   }
@@ -321,6 +331,7 @@ main {
   var CHIPS = [{ k: 'all', t: '전체' }];
   UNITS.forEach(function (u) { CHIPS.push({ k: 'u' + u.u, t: u.short || u.name }); });
   CHIPS.push({ k: 'wrong', t: '✗ 오답' });
+  CHIPS.push({ k: 'retry', t: '↻ 오답만 풀기' });
   CHIPS.push({ k: 'bm', t: '★ 북마크' });
 
   function renderChips() {
@@ -351,11 +362,28 @@ main {
     return '<div class="fig"><img src="' + IMGS[idx] + '" alt="문항 원본" data-zoom="1"></div>';
   }
 
+  function recOf(idx) {
+    // '↻ 오답만 풀기'에서는 저장된 기록 대신 이번 판의 임시 기록만 읽는다 (처음엔 가려진 상태)
+    return state.filter === 'retry' ? (retrySt[idx] || null) : (state.st[idx] || null);
+  }
+  function setRec(idx, obj) {
+    var graded = obj && (obj.c === 1 || obj.c === -1);
+    if (obj && obj.c === -1) state.ew[idx] = 1;   // 틀린 기록은 어느 모드에서든 영구히 남긴다
+    if (state.filter === 'retry') {
+      retrySt[idx] = obj;               // 지금 화면에 보여줄 이번 판 기록
+      if (graded) state.st[idx] = obj;  // 채점 결과는 저장 → 맞히면 오답만 풀기 목록에서 빠짐
+    } else {
+      state.st[idx] = obj;
+    }
+    save();
+  }
+
   function renderCard() {
     var main = el('main'), total = state.order.length;
     if (!total) {
       var msg = state.filter === 'bm' ? '북마크한 문항이 아직 없어요. 카드 오른쪽 위 ☆를 눌러 담아 두세요.'
-        : state.filter === 'wrong' ? '오답이 없어요. 지금까지 다 맞히셨어요! 🎉' : '문항이 없어요.';
+        : state.filter === 'wrong' ? '틀린 적 있는 문항이 없어요. 지금까지 다 맞히셨어요! 🎉'
+        : state.filter === 'retry' ? '지금 다시 풀 오답이 없어요. 틀린 기록은 ✗ 오답에 남아 있어요.' : '문항이 없어요.';
       main.innerHTML = '<div class="card empty"><p>' + msg + '</p><button class="wide" id="goAll">전체 문항 보기</button></div>';
       el('goAll').addEventListener('click', function () { applyFilter('all'); });
       updateBar(); return;
@@ -364,7 +392,7 @@ main {
     if (state.pos < 0) state.pos = 0;
 
     var idx = state.order[state.pos], it = ITEMS[idx], u = unitOf(it);
-    var rec = state.st[idx] || null, bm = !!state.bm[idx];
+    var rec = recOf(idx), bm = !!state.bm[idx];
     var answered = !!(rec && (rec.c === 1 || rec.c === -1));
     var revealed = !!(rec && rec.c === 0);
     var open = answered || revealed;
@@ -426,8 +454,8 @@ main {
         var pick = parseInt(b.getAttribute('data-k'), 10);
         if (!(it.aa && it.aa.length) && it.a < 0) {
           // 원문에 정답 표시가 없는 문항: 선택만 기록하고 스스로 채점
-          state.st[idx] = { s: pick, c: 0 };
-          save(); buzz(10); renderCard(); renderChips();
+          setRec(idx, { s: pick, c: 0 });
+          buzz(10); renderCard(); renderChips();
           var exx = el('exp');
           if (exx) setTimeout(function () {
             var rr = exx.getBoundingClientRect();
@@ -437,8 +465,8 @@ main {
         }
         var okIdx = (it.aa && it.aa.length) ? it.aa : [it.a];
         var isRight = okIdx.indexOf(pick) >= 0;
-        state.st[idx] = { s: pick, c: isRight ? 1 : -1 };
-        save(); buzz(isRight ? 14 : [18, 40, 18]);
+        setRec(idx, { s: pick, c: isRight ? 1 : -1 });
+        buzz(isRight ? 14 : [18, 40, 18]);
         renderCard(); renderChips();
         var ex = el('exp');
         if (ex) setTimeout(function () {
@@ -459,14 +487,14 @@ main {
   }
 
   function markSelf0(idx) {
-    state.st[idx] = { s: -1, c: 0 };
-    save(); buzz(10); renderCard(); renderChips();
+    setRec(idx, { s: -1, c: 0 });
+    buzz(10); renderCard(); renderChips();
   }
 
   function markSelf(idx, c) {
-    var r = state.st[idx] || { s: -1, c: 0 };
-    state.st[idx] = { s: r.s, c: c };
-    save(); buzz(c === 1 ? 12 : 20);
+    var r = recOf(idx) || { s: -1, c: 0 };
+    setRec(idx, { s: r.s, c: c });
+    buzz(c === 1 ? 12 : 20);
     renderCard(); renderChips();
   }
 
@@ -503,11 +531,16 @@ main {
 
   function updateBar() {
     var total = state.order.length;
+    var lastCard = total > 0 && state.pos >= total - 1;
+    var unitDone = lastCard && state.filter.indexOf('u') === 0;
+    var toRetry = unitDone && countFor('retry') > 0;
+    var nx = el('btnNext');
     el('btnPrev').disabled = state.pos <= 0 || total === 0;
-    el('btnNext').textContent = (total > 0 && state.pos >= total - 1) ? '마치기 ✓' : '다음 ▶';
+    nx.textContent = toRetry ? '↻ 오답만 풀기로 →' : (lastCard ? '마치기 ✓' : '다음 ▶');
+    nx.className = toRetry ? 'retrygo' : '';
     el('btnNext').disabled = total === 0;
     var idx = state.order[state.pos];
-    var rec = idx !== undefined ? state.st[idx] : null;
+    var rec = idx !== undefined ? recOf(idx) : null;
     var untouched = total > 0 && !rec;
     el('btnReveal').disabled = !untouched;
     el('btnReveal').style.display = untouched ? '' : 'none';
@@ -519,6 +552,8 @@ main {
     var np = state.pos + d;
     if (np < 0) return;
     if (np >= total) {
+      // 단원을 마쳤을 때 남은 오답이 있으면 바로 '↻ 오답만 풀기'로
+      if (state.filter.indexOf('u') === 0 && countFor('retry') > 0) { applyFilter('retry'); return; }
       var t = stats();
       el('main').innerHTML = '<div class="card done"><div class="big">🎉</div><h2>이 세트 ' + total + '문항 끝!</h2>' +
         '<p>푼 문항 ' + t.done + ' / ' + ITEMS.length + ' · 정답 ' + t.ok + ' · 오답 ' + t.ng + '</p>' +
@@ -526,7 +561,7 @@ main {
         (t.ng ? '<button class="wide ghost" id="onlyWrong">오답만 풀기 (' + t.ng + ')</button>' : '') + '</div>';
       el('again').addEventListener('click', function () { state.pos = 0; renderCard(); scrollTop(); });
       var ow = el('onlyWrong');
-      if (ow) ow.addEventListener('click', function () { applyFilter('wrong'); });
+      if (ow) ow.addEventListener('click', function () { applyFilter('retry'); });
       updateBar(); return;
     }
     state.pos = np; renderCard(); scrollTop();
@@ -559,8 +594,8 @@ main {
   el('btnReveal').addEventListener('click', function () {
     var idx = state.order[state.pos];
     if (idx === undefined) return;
-    state.st[idx] = { s: -1, c: 0 };
-    save(); renderCard(); renderChips();
+    setRec(idx, { s: -1, c: 0 });
+    renderCard(); renderChips();
   });
   el('btnTheme').addEventListener('click', function () {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
@@ -569,7 +604,7 @@ main {
   el('btnReset').addEventListener('click', function () {
     var b = el('btnReset');
     if (b.dataset.armed === '1') {
-      state.st = {}; state.bm = {};
+      state.st = {}; state.ew = {}; state.bm = {};
       b.dataset.armed = ''; b.textContent = '⟲'; b.classList.remove('arm');
       save(); refresh(true, false); buzz(20); return;
     }

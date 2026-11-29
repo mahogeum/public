@@ -238,7 +238,8 @@ main {
   var KEY = 'cv_jokbo_quiz_v1';
 
   var storageOK = true;
-  var state = { filter: 'all', shuffle: false, seed: 20261117, pos: 0, st: {}, bm: {}, theme: 'light', order: [] };
+  var state = { filter: 'all', shuffle: false, seed: 20261117, pos: 0, st: {}, bm: {}, ew: {}, theme: 'light', order: [], nextIsRetry: false };
+  var retrySt = {};
 
   function load() {
     try {
@@ -246,7 +247,8 @@ main {
       if (!raw) return;
       var o = JSON.parse(raw);
       if (!o || typeof o !== 'object') return;
-      state.st = o.st || {}; state.bm = o.bm || {};
+      state.st = o.st || {}; state.bm = o.bm || {}; state.ew = o.ew || {};
+      for (var mk in state.st) { if (state.st[mk] && state.st[mk].c === -1) state.ew[mk] = 1; }
       state.theme = o.theme === 'dark' ? 'dark' : 'light';
       state.filter = typeof o.filter === 'string' ? o.filter : 'all';
       state.shuffle = !!o.shuffle; state.seed = o.seed || state.seed;
@@ -255,7 +257,7 @@ main {
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
-        st: state.st, bm: state.bm, theme: state.theme,
+        st: state.st, bm: state.bm, ew: state.ew, theme: state.theme,
         filter: state.filter, shuffle: state.shuffle, seed: state.seed
       }));
     } catch (e) { storageOK = false; }
@@ -315,7 +317,8 @@ main {
       it = ITEMS[i];
       if (state.filter.indexOf('u') === 0) { if (it.u !== state.filter.slice(1)) continue; }
       else if (state.filter === 'bm') { if (!state.bm[i]) continue; }
-      else if (state.filter === 'wrong') { var r = state.st[i]; if (!r || r.c !== -1) continue; }
+      else if (state.filter === 'wrong') { if (!state.ew[i]) continue; }
+      else if (state.filter === 'retry') { var r = state.st[i]; if (!r || r.c !== -1) continue; }
       out.push(i);
     }
     if (state.shuffle) out = shuffleArr(out, state.seed);
@@ -328,7 +331,10 @@ main {
     else state.pos = 0;
     renderChips(); renderCard(); if (scroll) scrollTop();
   }
-  function applyFilter(k) { state.filter = k; state.pos = 0; refresh(false, true); save(); }
+  function applyFilter(k) {
+    if (k === 'retry') retrySt = {};
+    state.filter = k; state.pos = 0; refresh(false, true); save();
+  }
 
   function stats() {
     var done = 0, ok = 0, ng = 0, i, r;
@@ -344,7 +350,8 @@ main {
       if (k === 'all') n++;
       else if (k.indexOf('u') === 0) { if (ITEMS[i].u === k.slice(1)) n++; }
       else if (k === 'bm') { if (state.bm[i]) n++; }
-      else if (k === 'wrong') { r = state.st[i]; if (r && r.c === -1) n++; }
+      else if (k === 'wrong') { if (state.ew[i]) n++; }
+      else if (k === 'retry') { r = state.st[i]; if (r && r.c === -1) n++; }
     }
     return n;
   }
@@ -352,6 +359,7 @@ main {
   var CHIPS = [{ k: 'all', t: '전체' }];
   UNITS.forEach(function (u) { CHIPS.push({ k: 'u' + u.u, t: u.short || u.name }); });
   CHIPS.push({ k: 'wrong', t: '✗ 오답' });
+  CHIPS.push({ k: 'retry', t: '↻ 오답만 풀기' });
   CHIPS.push({ k: 'bm', t: '★ 북마크' });
 
   function renderChips() {
@@ -386,7 +394,8 @@ main {
     var main = el('main'), total = state.order.length;
     if (!total) {
       var msg = state.filter === 'bm' ? '북마크한 문항이 아직 없어요. 카드 오른쪽 위 ☆를 눌러 담아 두세요.'
-        : state.filter === 'wrong' ? '오답이 없어요. 지금까지 다 맞히셨어요! 🎉' : '문항이 없어요.';
+        : state.filter === 'wrong' ? '틀린 기록이 없어요. 지금까지 다 맞히셨어요! 🎉'
+        : state.filter === 'retry' ? '다시 풀 오답이 없어요. 지금까지 다 맞히셨어요! 🎉' : '문항이 없어요.';
       main.innerHTML = '<div class="card empty"><p>' + msg + '</p><button class="wide" id="goAll">전체 문항 보기</button></div>';
       el('goAll').addEventListener('click', function () { applyFilter('all'); });
       updateBar(); return;
@@ -395,7 +404,8 @@ main {
     if (state.pos < 0) state.pos = 0;
 
     var idx = state.order[state.pos], it = ITEMS[idx], u = unitOf(it);
-    var rec = state.st[idx] || null, bm = !!state.bm[idx];
+    var isRetry = (state.filter === 'retry');
+    var rec = (isRetry ? (retrySt[idx] || null) : (state.st[idx] || null)), bm = !!state.bm[idx];
     var answered = !!(rec && (rec.c === 1 || rec.c === -1));
     var revealed = !!(rec && rec.c === 0);
     var open = answered || revealed;
@@ -457,8 +467,8 @@ main {
         var pick = parseInt(b.getAttribute('data-k'), 10);
         if (!(it.aa && it.aa.length) && it.a < 0) {
           // 원문에 정답 표시가 없는 문항: 선택만 기록하고 스스로 채점
-          state.st[idx] = { s: pick, c: 0 };
-          save(); buzz(10); renderCard(); renderChips();
+          record(idx, pick, 0);
+          buzz(10); renderCard(); renderChips();
           var exx = el('exp');
           if (exx) setTimeout(function () {
             var rr = exx.getBoundingClientRect();
@@ -468,8 +478,8 @@ main {
         }
         var okIdx = (it.aa && it.aa.length) ? it.aa : [it.a];
         var isRight = okIdx.indexOf(pick) >= 0;
-        state.st[idx] = { s: pick, c: isRight ? 1 : -1 };
-        save(); buzz(isRight ? 14 : [18, 40, 18]);
+        record(idx, pick, isRight ? 1 : -1);
+        buzz(isRight ? 14 : [18, 40, 18]);
         renderCard(); renderChips();
         var ex = el('exp');
         if (ex) setTimeout(function () {
@@ -494,10 +504,18 @@ main {
     save(); buzz(10); renderCard(); renderChips();
   }
 
+  function record(idx, s, c) {
+    var rec = { s: s, c: c };
+    if (state.filter === 'retry') retrySt[idx] = rec;
+    state.st[idx] = rec;
+    if (c === -1) state.ew[idx] = 1;
+    save();
+  }
+
   function markSelf(idx, c) {
-    var r = state.st[idx] || { s: -1, c: 0 };
-    state.st[idx] = { s: r.s, c: c };
-    save(); buzz(c === 1 ? 12 : 20);
+    var r = (state.filter === 'retry' ? (retrySt[idx] || state.st[idx]) : state.st[idx]) || { s: -1, c: 0 };
+    record(idx, r.s, c);
+    buzz(c === 1 ? 12 : 20);
     renderCard(); renderChips();
   }
 
@@ -534,11 +552,13 @@ main {
 
   function updateBar() {
     var total = state.order.length;
+    var atEnd = (total > 0 && state.pos >= total - 1);
+    state.nextIsRetry = !!(atEnd && state.filter !== 'retry' && countFor('retry') > 0);
     el('btnPrev').disabled = state.pos <= 0 || total === 0;
-    el('btnNext').textContent = (total > 0 && state.pos >= total - 1) ? '마치기 ✓' : '다음 ▶';
+    el('btnNext').textContent = state.nextIsRetry ? '↻ 오답만 풀기로 →' : (atEnd ? '마치기 ✓' : '다음 ▶');
     el('btnNext').disabled = total === 0;
     var idx = state.order[state.pos];
-    var rec = idx !== undefined ? state.st[idx] : null;
+    var rec = idx !== undefined ? (state.filter === 'retry' ? (retrySt[idx] || null) : state.st[idx]) : null;
     var untouched = total > 0 && !rec;
     el('btnReveal').disabled = !untouched;
     el('btnReveal').style.display = untouched ? '' : 'none';
@@ -550,14 +570,15 @@ main {
     var np = state.pos + d;
     if (np < 0) return;
     if (np >= total) {
+      if (d > 0 && state.nextIsRetry) { applyFilter('retry'); return; }
       var t = stats();
       el('main').innerHTML = '<div class="card done"><div class="big">🎉</div><h2>이 세트 ' + total + '문항 끝!</h2>' +
         '<p>푼 문항 ' + t.done + ' / ' + ITEMS.length + ' · 정답 ' + t.ok + ' · 오답 ' + t.ng + '</p>' +
         '<button class="wide" id="again">처음부터 다시</button>' +
-        (t.ng ? '<button class="wide ghost" id="onlyWrong">오답만 풀기 (' + t.ng + ')</button>' : '') + '</div>';
+        (t.ng ? '<button class="wide ghost" id="onlyWrong">↻ 오답만 풀기 (' + t.ng + ')</button>' : '') + '</div>';
       el('again').addEventListener('click', function () { state.pos = 0; renderCard(); scrollTop(); });
       var ow = el('onlyWrong');
-      if (ow) ow.addEventListener('click', function () { applyFilter('wrong'); });
+      if (ow) ow.addEventListener('click', function () { applyFilter('retry'); });
       updateBar(); return;
     }
     state.pos = np; renderCard(); scrollTop();
@@ -600,7 +621,7 @@ main {
   el('btnReset').addEventListener('click', function () {
     var b = el('btnReset');
     if (b.dataset.armed === '1') {
-      state.st = {}; state.bm = {};
+      state.st = {}; state.bm = {}; state.ew = {}; retrySt = {};
       b.dataset.armed = ''; b.textContent = '⟲'; b.classList.remove('arm');
       save(); refresh(true, false); buzz(20); return;
     }

@@ -234,7 +234,7 @@ main {
   var KEY = 'resp_gangjo_v1';
 
   var storageOK = true;
-  var state = { filter: 'all', shuffle: false, seed: 20261117, pos: 0, st: {}, ew: {}, bm: {}, theme: 'light', order: [] };
+  var state = { filter: 'all', shuffle: false, seed: 20261117, pos: 0, fpos: {}, st: {}, ew: {}, bm: {}, theme: 'light', order: [] };
   var retrySt = {}; // '↻ 오답만 풀기' 이번 판의 임시 상태 (진입할 때마다 비움 → 답·해설 가림)
 
   function load() {
@@ -250,13 +250,15 @@ main {
       state.theme = o.theme === 'dark' ? 'dark' : 'light';
       state.filter = typeof o.filter === 'string' ? o.filter : 'all';
       state.shuffle = !!o.shuffle; state.seed = o.seed || state.seed;
+        state.fpos = (o.fpos && typeof o.fpos === 'object') ? o.fpos : {};
+        state.pos = state.fpos[state.filter] || 0;
     } catch (e) { storageOK = false; }
   }
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
         st: state.st, ew: state.ew, bm: state.bm, theme: state.theme,
-        filter: state.filter, shuffle: state.shuffle, seed: state.seed
+        filter: state.filter, shuffle: state.shuffle, seed: state.seed, fpos: state.fpos
       }));
     } catch (e) { storageOK = false; }
   }
@@ -300,12 +302,15 @@ main {
     var cur = state.order[state.pos];
     state.order = baseList();
     if (keepCurrent && state.order.indexOf(cur) >= 0) state.pos = state.order.indexOf(cur);
-    else state.pos = 0;
+    if (state.pos >= state.order.length) state.pos = Math.max(0, state.order.length - 1);
+    if (state.pos < 0) state.pos = 0;
     renderChips(); renderCard(); if (scroll) scrollTop();
   }
   function applyFilter(k) {
+    state.fpos[state.filter] = state.pos;
     if (k === 'retry') retrySt = {}; // 오답만 풀기: 미풀이 상태(답·해설 가림)로 새로 시작
-    state.filter = k; state.pos = 0; refresh(false, true); save();
+    state.filter = k; state.pos = (k === 'retry') ? 0 : (state.fpos[k] || 0);
+    refresh(false, true); save();
   }
 
   function stats() {
@@ -390,6 +395,7 @@ main {
     }
     if (state.pos >= total) state.pos = total - 1;
     if (state.pos < 0) state.pos = 0;
+    state.fpos[state.filter] = state.pos;
 
     var idx = state.order[state.pos], it = ITEMS[idx], u = unitOf(it);
     var rec = recOf(idx), bm = !!state.bm[idx];
@@ -587,6 +593,8 @@ main {
 
   load(); applyTheme();
   state.order = baseList();
+  if (state.pos >= state.order.length) state.pos = Math.max(0, state.order.length - 1);
+  if (state.pos < 0) state.pos = 0;
   renderChips(); renderCard(); updateBar();
 
   el('btnPrev').addEventListener('click', function () { go(-1); });
@@ -604,7 +612,7 @@ main {
   el('btnReset').addEventListener('click', function () {
     var b = el('btnReset');
     if (b.dataset.armed === '1') {
-      state.st = {}; state.ew = {}; state.bm = {};
+      state.st = {}; state.ew = {}; state.bm = {}; state.fpos = {};
       b.dataset.armed = ''; b.textContent = '⟲'; b.classList.remove('arm');
       save(); refresh(true, false); buzz(20); return;
     }

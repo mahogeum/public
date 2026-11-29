@@ -611,7 +611,8 @@ main {
   el('btnReveal').addEventListener('click', function () {
     var idx = state.order[state.pos];
     if (idx === undefined) return;
-    state.st[idx] = { s: -1, c: 0 };
+    if (state.filter === 'retry') retrySt[idx] = { s: -1, c: 0 };
+    else state.st[idx] = { s: -1, c: 0 };
     save(); renderCard(); renderChips();
   });
   el('btnTheme').addEventListener('click', function () {

@@ -23,6 +23,7 @@
   --badbg: #fdeceb;
   --badink: #8f1f14;
   --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 6px 16px rgba(16, 24, 40, .04);
+  --g1: #2f6feb; --g2: #0f7a45; --g3: #b06a00; --g4: #7b4bd1; --g5: #0b7285;
 }
 html[data-theme="dark"] {
   --bg: #121418;
@@ -41,6 +42,7 @@ html[data-theme="dark"] {
   --badbg: #3a1e1c;
   --badink: #ffc7c1;
   --shadow: none;
+  --g1: #7fa8ff; --g2: #48d18a; --g3: #f0b357; --g4: #b894ff; --g5: #5ec8d8;
 }
 
 * { box-sizing: border-box; }
@@ -199,11 +201,29 @@ main {
   text-align: center; font-size: 12px; color: #cfd5dd; pointer-events: none;
 }
 
-  .qtable-wrap{overflow-x:auto;margin:10px 0 4px}
-  table.qtable{width:100%;border-collapse:collapse;font-size:13px;line-height:1.45}
-  table.qtable th,table.qtable td{border:1px solid var(--line);padding:6px 8px;text-align:center;vertical-align:middle}
-  table.qtable th{background:rgba(127,127,127,.08);font-weight:700}
-  table.qtable td:first-child,table.qtable th:first-child{font-weight:700;background:rgba(127,127,127,.05);white-space:nowrap}
+  /* 검사결과 박스 — 콤팩트 카드형 */
+  .qbox{white-space:normal;margin:9px 0 4px;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+  .qbox .qgrp{position:relative;padding:7px 11px 8px;border-top:1px solid var(--line)}
+  .qbox .qgrp:first-child{border-top:0}
+  .qbox .qgrp.g{padding-left:14px}
+  .qbox .qgrp.g::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--g1)}
+  .qbox .qgrp.g:nth-child(5n+2)::before{background:var(--g2)}
+  .qbox .qgrp.g:nth-child(5n+3)::before{background:var(--g3)}
+  .qbox .qgrp.g:nth-child(5n+4)::before{background:var(--g4)}
+  .qbox .qgrp.g:nth-child(5n+5)::before{background:var(--g5)}
+  .qbox .qtag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.2px;color:var(--muted);background:var(--chipbg);border-radius:999px;padding:1px 7px;margin:0 0 4px}
+  .qbox .qrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 18px}
+  .qbox .qrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0;padding:2px 0;font-size:13px;line-height:1.4}
+  .qbox .qk{flex:0 1 auto;min-width:0;color:var(--ink2);font-weight:600;word-break:keep-all;overflow-wrap:anywhere}
+  .qbox .qv{flex:1 1 auto;min-width:0;text-align:right;color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere}
+  .qbox .qn{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);margin-left:5px;white-space:nowrap}
+  .qmx-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table.qmx{width:100%;border-collapse:separate;border-spacing:0;font-size:12.8px;line-height:1.35;font-variant-numeric:tabular-nums}
+  table.qmx th,table.qmx td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+  table.qmx th{font-size:10.5px;font-weight:800;color:var(--muted);background:var(--chipbg);letter-spacing:.2px}
+  table.qmx td:first-child,table.qmx th:first-child{text-align:left;font-weight:700;color:var(--ink2);white-space:normal}
+  table.qmx tbody tr:last-child td{border-bottom:0}
+  @media (max-width:460px){.qbox .qrows{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -300,21 +320,71 @@ main {
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
+  // 값을 '본문 + 괄호 주석'으로 나눠 읽기 좋게 (예: 1.03 mg/dL (참고치 <0.3))
+  function tnote(v) {
+    var m = /^(.+?)\s+([(\[][^)\]]{1,26}[)\]])$/.exec(v);
+    if (m && m[1]) return esc(m[1]) + '<i class="qn">' + esc(m[2]) + '</i>';
+    return esc(v);
+  }
+  function qrow(k, v, noteAfter) {
+    return '<div class="qrow"><span class="qk">' + esc(k) + '</span><span class="qv">' + esc(v) +
+      (noteAfter ? '<i class="qn">' + esc(noteAfter) + '</i>' : '') + '</span></div>';
+  }
+  // 표를 카드형 박스로: 2열 → 항목·값 쌍 / 첫 열 반복 → 구분별 묶음 / 그 외 → 콤팩트 표
+  function tableHtml(hdr, rows) {
+    var n = rows.length, cols = hdr.length, i, k;
+    if (!n || !cols) return '';
+    if (cols <= 2) {
+      var h2 = '<div class="qbox"><div class="qgrp"><div class="qrows">';
+      for (i = 0; i < n; i++) h2 += qrow(rows[i][0] || '', rows[i][1] || '');
+      return h2 + '</div></div></div>';
+    }
+    var grouped = false;
+    for (i = 1; i < n; i++) if ((rows[i][0] || '') === (rows[i - 1][0] || '')) { grouped = true; break; }
+    if (grouped) {
+      var h = '<div class="qbox">', cur = null, open = false;
+      for (i = 0; i < n; i++) {
+        var r = rows[i], g = r[0] || '';
+        if (!open || g !== cur) {
+          if (open) h += '</div></div>';
+          h += '<div class="qgrp g"><span class="qtag">' + esc(g) + '</span><div class="qrows">';
+          cur = g; open = true;
+        }
+        var val = r.slice(2).join(' ').replace(/\s+/g, ' ').trim();
+        h += '<div class="qrow"><span class="qk">' + esc(r[1] || '') + '</span><span class="qv">' + tnote(val) + '</span></div>';
+      }
+      if (open) h += '</div></div>';
+      return h + '</div>';
+    }
+    if (cols === 3 && /참고치|정상범위|기준치/.test(hdr[2])) {
+      var h3 = '<div class="qbox"><div class="qgrp"><div class="qrows">';
+      for (i = 0; i < n; i++) h3 += qrow(rows[i][0] || '', rows[i][1] || '', (rows[i][2] ? '참고치 ' + rows[i][2] : ''));
+      return h3 + '</div></div></div>';
+    }
+    var t = '<div class="qbox"><div class="qmx-scroll"><table class="qmx"><thead><tr>';
+    for (i = 0; i < cols; i++) t += '<th>' + esc(hdr[i]) + '</th>';
+    t += '</tr></thead><tbody>';
+    for (i = 0; i < n; i++) {
+      t += '<tr>';
+      for (k = 0; k < cols; k++) t += '<td>' + esc(rows[i][k] || '') + '</td>';
+      t += '</tr>';
+    }
+    t += '</tbody></table></div></div>';
+    return t;
+  }
+
   function renderStem(txt) {
     var lines = String(txt == null ? '' : txt).split(/\r?\n/), out = [], i = 0;
     while (i < lines.length) {
       if (/^\s*\|.*\|\s*$/.test(lines[i]) && i + 1 < lines.length && /^\s*\|[\s:\-|]+\|\s*$/.test(lines[i + 1])) {
         var hdr = lines[i].trim().slice(1, -1).split('|').map(function (c) { return c.trim(); });
         i += 2;
-        var tbl = '<div class="qtable-wrap"><table class="qtable"><thead><tr>' +
-          hdr.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
+        var rows = [];
         while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
-          var row = lines[i].trim().slice(1, -1).split('|').map(function (c) { return c.trim(); });
-          tbl += '<tr>' + row.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
+          rows.push(lines[i].trim().slice(1, -1).split('|').map(function (c) { return c.trim(); }));
           i++;
         }
-        tbl += '</tbody></table></div>';
-        out.push(tbl);
+        out.push(tableHtml(hdr, rows));
       } else {
         var textLines = [];
         while (i < lines.length && !(/^\s*\|.*\|\s*$/.test(lines[i]) && i + 1 < lines.length && /^\s*\|[\s:\-|]+\|\s*$/.test(lines[i + 1]))) {

@@ -209,8 +209,11 @@ main {
   .qbox .qgrp.g:nth-child(5n+4)::before{background:var(--g4)}
   .qbox .qgrp.g:nth-child(5n+5)::before{background:var(--g5)}
   .qbox .qtag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.2px;color:var(--muted);background:var(--chipbg);border-radius:999px;padding:1px 7px;margin:0 0 4px}
-  .qbox .qrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 18px}
+  .qbox .qrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
   .qbox .qrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0;padding:2px 0;font-size:13px;line-height:1.4}
+  .qbox .qrow:nth-child(odd){padding-right:13px;border-right:1px solid var(--line)}
+  .qbox .qrow:nth-child(even){padding-left:13px}
+  .qbox .qrow:only-child{border-right:0;padding-right:0}
   .qbox .qk{flex:0 1 auto;min-width:0;color:var(--ink2);font-weight:600;word-break:keep-all;overflow-wrap:anywhere}
   .qbox .qv{flex:1 1 auto;min-width:0;text-align:right;color:var(--ink);font-weight:800;font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere}
   .qbox .qn{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);margin-left:5px;white-space:nowrap}
@@ -220,7 +223,7 @@ main {
   table.qmx th{font-size:10.5px;font-weight:800;color:var(--muted);background:var(--chipbg);letter-spacing:.2px}
   table.qmx td:first-child,table.qmx th:first-child{text-align:left;font-weight:700;color:var(--ink2);white-space:normal}
   table.qmx tbody tr:last-child td{border-bottom:0}
-  @media (max-width:460px){.qbox .qrows{grid-template-columns:minmax(0,1fr)}}
+  @media (max-width:460px){.qbox .qrows{grid-template-columns:minmax(0,1fr)}.qbox .qrow:nth-child(odd){border-right:0;padding-right:0}.qbox .qrow:nth-child(even){padding-left:0}}
 </style>
 </head>
 <body>

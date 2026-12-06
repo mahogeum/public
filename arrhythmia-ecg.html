@@ -156,6 +156,10 @@ function cardEl(c){
     e.stopPropagation();
     if(reviewed.has(c.p)) reviewed.delete(c.p); else reviewed.add(c.p);
     localStorage.setItem(LS_REV, JSON.stringify([...reviewed]));
+    const b = e.currentTarget, on = reviewed.has(c.p);
+    b.classList.toggle("on", on);
+    b.textContent = on ? "✗ 복습 중" : "✗ 복습 체크";
+    el.classList.toggle("rev", on);
     syncRev();
     if(onlyRev) render();
   };

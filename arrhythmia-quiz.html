@@ -439,6 +439,7 @@ main {
     renderChips(); renderCard(); if (scroll) scrollTop();
   }
   function applyFilter(k) {
+    if (state.q) { state.q = ''; var qbx = el('q'); if (qbx) qbx.value = ''; }
     state.fpos[state.filter] = state.pos;
     if (k === 'retry') retrySt = {};
     state.filter = k; state.pos = (k === 'retry') ? 0 : (state.fpos[k] || 0);

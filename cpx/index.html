@@ -546,8 +546,9 @@
     <div class="field">
       <label for="modelInput">모델</label>
       <select id="modelInput">
-        <option value="gemini-2.5-flash">gemini-2.5-flash (추천 · 빠름)</option>
-        <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (추천 · 최신/빠름)</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash (구버전)</option>
+        <option value="gemini-2.0-flash">gemini-2.0-flash (구버전)</option>
         <option value="gemini-2.5-pro">gemini-2.5-pro (정밀 채점)</option>
       </select>
     </div>
@@ -1081,7 +1082,11 @@
     localStorage.setItem("cpx_done_ids", JSON.stringify([...set]));
   }
   function getApiKey() { return localStorage.getItem("cpx_gemini_key") || ""; }
-  function getModel() { return localStorage.getItem("cpx_gemini_model") || "gemini-2.5-flash"; }
+  function getModel() {
+    const saved = localStorage.getItem("cpx_gemini_model");
+    if (!saved || saved === "gemini-2.5-flash") return "gemini-3.5-flash-lite";
+    return saved;
+  }
 
   function updateApiUI() {
     const key = getApiKey();

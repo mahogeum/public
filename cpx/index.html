@@ -1,0 +1,1673 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>12/21 CPX AI 모의환자 연습기 (23증례)</title>
+<style>
+  :root {
+    --bg: #0b1315;
+    --surface: #122024;
+    --surface-2: #182b30;
+    --border: #25434b;
+    --text: #e8f3f4;
+    --muted: #8eaab0;
+    --teal: #2cb3a6;
+    --teal-dim: rgba(44, 179, 166, 0.16);
+    --teal-bright: #49d1c4;
+    --amber: #e6a94c;
+    --amber-dim: rgba(230, 169, 76, 0.14);
+    --red: #e06c65;
+    --red-dim: rgba(224, 108, 101, 0.16);
+    --purple: #b392f0;
+    --purple-dim: rgba(179, 146, 240, 0.15);
+    --radius: 14px;
+    --radius-sm: 10px;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+    line-height: 1.45;
+  }
+  button, select, input, textarea { font-family: inherit; color: var(--text); }
+  button {
+    cursor: pointer; border: none; background: none;
+    transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  button:active { transform: scale(0.97); }
+
+  .app {
+    max-width: 840px; margin: 0 auto; padding: 12px 12px 96px;
+    min-height: 100vh; display: flex; flex-direction: column; gap: 11px;
+  }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 10px 14px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15.5px; }
+  .brand-badge {
+    background: var(--teal-dim); color: var(--teal-bright); border: 1px solid var(--teal);
+    font-size: 11px; padding: 2px 7px; border-radius: 999px; font-weight: 700;
+  }
+  .topbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .icon-btn {
+    background: var(--surface-2); border: 1px solid var(--border);
+    padding: 7px 10px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .icon-btn:hover { border-color: var(--teal); }
+  .icon-btn.ok { border-color: var(--teal); color: var(--teal-bright); }
+  .icon-btn.warn { border-color: var(--amber); color: var(--amber); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .sub-note {
+    font-size: 11.5px; color: var(--muted); margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
+  }
+  .case-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 9px; }
+  .case-row label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  select, input[type="text"], input[type="password"], textarea {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 8px 10px; font-size: 13.5px; outline: none;
+  }
+  select:focus, input:focus, textarea:focus { border-color: var(--teal); }
+  .case-select { flex: 1; min-width: 170px; font-weight: 600; }
+
+  .progress-bar-wrap {
+    height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin-bottom: 9px;
+  }
+  .progress-bar-fill { height: 100%; background: var(--teal); transition: width 0.25s ease; }
+
+  .guideline {
+    background: rgba(255,255,255,0.03); border-radius: var(--radius-sm); padding: 10px 12px;
+    font-size: 13px; border-left: 3px solid var(--teal);
+  }
+  .guideline-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin-bottom: 5px; }
+  .guideline-title { font-size: 11.5px; font-weight: 700; color: var(--teal-bright); }
+  .tag {
+    font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+  }
+  .tag.p1 { color: var(--amber); border-color: rgba(230,169,76,0.5); background: var(--amber-dim); }
+  .tag.p2 { color: var(--teal-bright); border-color: rgba(44,179,166,0.5); background: var(--teal-dim); }
+  .tag.counsel { color: var(--purple); border-color: rgba(179,146,240,0.5); background: var(--purple-dim); }
+  .guideline-grid { display: grid; grid-template-columns: 70px 1fr; gap: 3px 10px; font-size: 12.6px; }
+  .guideline-grid .k { color: var(--muted); font-weight: 600; }
+
+  .timer-strip {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 10px 14px;
+  }
+  .main-clock { font-variant-numeric: tabular-nums; font-size: 24px; font-weight: 800; color: var(--teal-bright); }
+  .main-clock.urgent { color: var(--red); }
+  .timer-meta { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .chip-stat { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 8px; }
+  .chip-stat strong { color: var(--text); }
+
+  .tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px;
+  }
+  .tab-btn {
+    padding: 9px 6px; border-radius: 10px; font-size: 13px; font-weight: 700; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .tab-btn .t-sub { font-size: 10.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .tab-btn.active { background: var(--teal); color: #06211e; }
+  .tab-btn.active .t-sub { color: #0a332f; }
+
+  .panel { display: none; flex-direction: column; gap: 10px; }
+  .panel.active { display: flex; }
+
+  .stage {
+    position: relative; background: radial-gradient(circle at 50% 35%, #1d353b 0%, #0f1b1e 72%);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    height: 210px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden;
+  }
+  .stage-status {
+    position: absolute; top: 10px; left: 12px; font-size: 11.5px;
+    background: rgba(11, 19, 21, 0.72); border: 1px solid var(--border);
+    padding: 4px 10px; border-radius: 999px; color: var(--muted);
+  }
+  .stage-status.speaking { color: var(--teal-bright); border-color: var(--teal); }
+  .sanitizer-btn {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(18, 32, 36, 0.92); border: 1px solid var(--border); border-radius: 12px;
+    padding: 8px 10px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 11px; font-weight: 700; color: var(--teal-bright);
+  }
+  .sanitizer-btn.done { border-color: var(--teal); background: var(--teal-dim); }
+  .sanitizer-btn span.cnt { font-size: 10px; color: var(--muted); font-weight: 500; }
+  .no-pe-badge {
+    position: absolute; left: 12px; bottom: 12px; font-size: 10.5px; font-weight: 700;
+    color: var(--purple); background: var(--purple-dim); border: 1px solid rgba(179,146,240,0.45);
+    padding: 4px 9px; border-radius: 999px; display: none;
+  }
+
+  .patient-svg { width: 170px; height: 185px; transform-origin: center bottom; transition: transform 0.25s ease; }
+  .patient-svg .brow, .patient-svg .eye, .patient-svg .mouth { transition: all 0.22s ease; transform-origin: center; }
+  .patient-svg.talking .mouth { animation: talk 0.26s infinite alternate; }
+  .patient-svg.mood-listening { transform: translateY(-2px) rotate(-1.5deg); }
+  .patient-svg.mood-nod { animation: nod 0.7s ease-in-out 2; }
+  .patient-svg.mood-pain { animation: wince 0.45s ease-in-out 2; }
+  .patient-svg.mood-surprised { animation: jump 0.35s ease-out 1; }
+  .patient-svg.mood-worried { animation: shiver 0.9s ease-in-out 1; }
+  .patient-svg.mood-relieved { transform: translateY(2px); }
+  .patient-svg.mood-sad { transform: translateY(4px) rotate(1.2deg); }
+  @keyframes talk { from { transform: scaleY(0.5); } to { transform: scaleY(1.65); } }
+  @keyframes nod { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px) rotate(1deg); } }
+  @keyframes wince { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px) rotate(-2deg); } 75% { transform: translateX(5px) rotate(2deg); } }
+  @keyframes jump { 0% { transform: translateY(0); } 45% { transform: translateY(-9px) scale(1.03); } 100% { transform: translateY(0); } }
+  @keyframes shiver { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-2px); } 40%, 80% { transform: translateX(2px); } }
+  .reaction-pill {
+    position: absolute; top: 10px; right: 12px; font-size: 11.5px; font-weight: 700;
+    background: rgba(11, 19, 21, 0.78); border: 1px solid var(--border);
+    padding: 4px 10px; border-radius: 999px; color: var(--text);
+  }
+  .stage-status.listening { color: #ffaba6; border-color: var(--red); }
+  .live-btn {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; font-size: 12px; font-weight: 700;
+  }
+  .live-btn.active { background: var(--red-dim); border-color: var(--red); color: #ffaba6; }
+
+  .action-overlay {
+    position: fixed; inset: 0; background: rgba(7, 13, 15, 0.72);
+    display: none; align-items: center; justify-content: center; z-index: 50;
+  }
+  .action-overlay.show { display: flex; }
+  .overlay-box {
+    background: var(--surface); border: 1px solid var(--teal); border-radius: 16px;
+    padding: 20px 28px; text-align: center; min-width: 220px;
+  }
+  .overlay-box .big { font-size: 19px; font-weight: 800; color: var(--teal-bright); margin-bottom: 4px; }
+  .overlay-box .small { font-size: 12.5px; color: var(--muted); }
+
+  .chat-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px; max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+  }
+  .msg { max-width: 86%; padding: 9px 12px; border-radius: 12px; font-size: 13.5px; white-space: pre-wrap; }
+  .msg .who { font-size: 10.5px; font-weight: 700; margin-bottom: 2px; opacity: 0.78; }
+  .msg.patient { align-self: flex-start; background: #3b2d22; border: 1px solid #6b4e38; color: #f6e7d8; }
+  .msg.student { align-self: flex-end; background: var(--teal-dim); border: 1px solid var(--teal); color: var(--text); }
+  .msg.system {
+    align-self: center; max-width: 96%; background: var(--surface-2); border: 1px dashed var(--border);
+    color: var(--muted); font-size: 12px; text-align: center; padding: 6px 12px;
+  }
+
+  .tts-bar {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 8px 10px; font-size: 12px;
+  }
+  .tts-bar select { padding: 5px 8px; font-size: 12px; }
+  .toggle-btn {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; font-size: 12px; font-weight: 600;
+  }
+  .toggle-btn.active { border-color: var(--teal); color: var(--teal-bright); background: var(--teal-dim); }
+
+  .composer {
+    display: flex; gap: 6px; align-items: center;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px;
+  }
+  .composer input { flex: 1; border: none; background: transparent; padding: 9px 10px; font-size: 14px; }
+  .mic-btn {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 12px; font-size: 13px; font-weight: 700; min-width: 44px;
+  }
+  .mic-btn.recording { background: var(--red-dim); border-color: var(--red); color: #ffaba6; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+  .send-btn { background: var(--teal); color: #05211e; font-weight: 800; font-size: 13.5px; padding: 9px 16px; border-radius: 10px; }
+  .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .pe-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pe-header h3 { margin: 0; font-size: 15px; }
+  .postures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .posture-btn {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 4px; font-size: 11.5px; font-weight: 700; color: var(--muted);
+  }
+  .posture-btn.active { background: var(--teal); border-color: var(--teal); color: #05211e; }
+
+  .body-map {
+    display: grid; grid-template-columns: 1fr 120px 1fr; gap: 8px; align-items: center;
+    background: radial-gradient(circle at 50% 50%, #1a2f35 0%, #0d1619 78%);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 10px;
+  }
+  .part-col { display: flex; flex-direction: column; gap: 6px; }
+  .part-btn {
+    background: rgba(18, 32, 36, 0.9); border: 1px solid var(--border); border-radius: 9px;
+    padding: 8px 6px; font-size: 12px; font-weight: 600; text-align: center;
+  }
+  .part-btn.active { background: var(--teal); color: #05211e; border-color: var(--teal); }
+  .part-btn.examined { border-color: var(--teal-bright); color: var(--teal-bright); }
+  .part-btn.examined.active { color: #05211e; }
+  .body-figure { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .body-posture-tag {
+    font-size: 11px; color: var(--teal-bright); background: rgba(11,19,21,0.7);
+    border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px;
+  }
+
+  .pe-actions {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .pe-action-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pe-act-btn {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+    padding: 8px 11px; font-size: 12.5px; font-weight: 600;
+  }
+  .pe-act-btn.done { background: var(--teal-dim); border-color: var(--teal); color: var(--teal-bright); }
+  .pe-log {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px; font-size: 12.5px; max-height: 160px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .pe-log-item { border-left: 2px solid var(--teal); padding-left: 8px; }
+  .pe-log-item .t { font-size: 11px; color: var(--muted); }
+
+  .edu-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .primary-btn {
+    background: var(--teal); color: #05211e; font-weight: 800; font-size: 14px;
+    padding: 12px 16px; border-radius: 12px; width: 100%;
+  }
+  .primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .feedback-area {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; font-size: 13.5px; white-space: pre-wrap; line-height: 1.6;
+  }
+
+  .demo-banner {
+    background: var(--amber-dim); border: 1px solid rgba(230, 169, 76, 0.45);
+    color: #f6d59d; border-radius: 12px; padding: 9px 12px; font-size: 12.2px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.68);
+    display: none; align-items: center; justify-content: center; padding: 14px; z-index: 60;
+  }
+  .modal-backdrop.show { display: flex; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
+    padding: 18px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .modal h2 { margin: 0; font-size: 17px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+  .field label { color: var(--muted); font-weight: 600; }
+  .modal-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+  .hint { font-size: 11.5px; color: var(--muted); }
+  .tip-card {
+    background: var(--surface-2); border-radius: 10px; padding: 10px 12px; font-size: 12.5px;
+    border-left: 3px solid var(--amber);
+  }
+  .tip-card strong { color: var(--amber); }
+
+  @media (max-width: 520px) {
+    .body-map { grid-template-columns: 1fr 92px 1fr; padding: 10px 6px; gap: 5px; }
+    .part-btn { font-size: 11px; padding: 7px 4px; }
+    .posture-btn { font-size: 10.5px; padding: 8px 2px; }
+    .main-clock { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span>🩺 12/21 CPX 연습기</span>
+      <span class="brand-badge">23증례 · Gemini</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="icon-btn" id="btnTips">필수 멘트</button>
+      <button class="icon-btn" id="btnAddCase">+ 증례 추가</button>
+      <button class="icon-btn warn" id="btnSettings">API 키 설정</button>
+    </div>
+  </header>
+
+  <div class="demo-banner" id="demoBanner">
+    <span>현재 <strong>데모 모드</strong>예요. Gemini API 키를 넣으면 23개 전 증례에서 환자가 자유롭게 대답하고 AI 채점도 해줘요.</span>
+    <button class="icon-btn warn" id="btnOpenSettingsBanner">키 입력하기</button>
+  </div>
+
+  <section class="card">
+    <div class="sub-note">
+      <span>12/21(월) 진료역량평가 맞춤 · 단독 OSCE / 안저·이경검사 제외</span>
+      <span id="progressText">완료 0 / 23</span>
+    </div>
+    <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressBar" style="width:0%"></div></div>
+    <div class="case-row">
+      <label for="caseSelect">증례</label>
+      <select id="caseSelect" class="case-select"></select>
+      <button class="icon-btn" id="btnMarkDone">완료 표시</button>
+      <button class="icon-btn" id="btnReset">새로 시작</button>
+    </div>
+    <div class="guideline" id="guidelineBox"></div>
+  </section>
+
+  <section class="timer-strip">
+    <div class="main-clock" id="mainClock">12:00</div>
+    <div class="timer-meta">
+      <span class="chip-stat">손소독 <strong id="statSanitizer">0회</strong></span>
+      <span class="chip-stat">자세 <strong id="statPosture">의자에 앉기</strong></span>
+      <span class="chip-stat">진찰 <strong id="statPeCount">0개</strong></span>
+      <span class="chip-stat">환자응답 <strong id="statReplySec">0초</strong></span>
+    </div>
+    <div><button class="icon-btn" id="btnTimerToggle">시작</button></div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="hx">
+      <span>병력청취</span>
+      <span class="t-sub" id="timeHx">0:00</span>
+    </button>
+    <button class="tab-btn" data-tab="pe">
+      <span>신체진찰</span>
+      <span class="t-sub" id="timePe">0:00</span>
+    </button>
+    <button class="tab-btn" data-tab="edu">
+      <span>환자교육·채점</span>
+      <span class="t-sub" id="timeEdu">0:00</span>
+    </button>
+  </nav>
+
+  <!-- Panel 1: History Taking -->
+  <section class="panel active" id="panel-hx">
+    <div class="stage">
+      <div class="stage-status" id="stageStatus">대기 중</div>
+      <div class="reaction-pill" id="reactionPill">🙂 평소</div>
+      <div class="no-pe-badge" id="noPeBadge">상담·면담 (신체진찰 생략 가능)</div>
+      <svg class="patient-svg" id="patientSvg" viewBox="0 0 180 200" aria-label="모의 환자">
+        <rect x="42" y="135" width="96" height="65" rx="14" fill="#1e2d31" opacity="0.45"/>
+        <path id="shirtPath" d="M40 200 C40 150 58 134 90 134 C122 134 140 150 140 200 Z" fill="#6fb1d6"/>
+        <path d="M72 134 L90 158 L108 134" fill="#e8f3f4" opacity="0.9"/>
+        <rect x="78" y="114" width="24" height="24" rx="8" fill="#f2ccb4"/>
+        <path id="hairBack" d="M48 80 C45 35 65 22 90 22 C115 22 135 35 132 80 L135 132 C122 140 58 140 45 132 Z" fill="#5e4332"/>
+        <ellipse cx="90" cy="80" rx="34" ry="40" fill="#f7d7c2"/>
+        <path id="hairFront" d="M55 72 C56 42 72 30 90 30 C110 30 124 44 125 72 C118 52 104 46 90 48 C74 46 62 54 55 72 Z" fill="#5e4332"/>
+        <circle class="eye" id="eyeL" cx="77" cy="80" r="3.4" fill="#2c221d"/>
+        <circle class="eye" id="eyeR" cx="103" cy="80" r="3.4" fill="#2c221d"/>
+        <path class="brow" id="browL" d="M70 71 Q77 67 84 71" stroke="#4d372b" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+        <path class="brow" id="browR" d="M96 71 Q103 67 110 71" stroke="#4d372b" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+        <path d="M90 83 L88 94 L92 95" stroke="#d5a68c" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <path class="mouth" id="patientMouth" d="M82 105 Q90 107 98 105" stroke="#c9655c" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+        <path id="sweatDrop" d="M119 64 Q124 72 119 77 Q114 72 119 64 Z" fill="#7bd6f2" opacity="0"/>
+        <path id="tearDrop" d="M77 86 Q80 94 77 98 Q74 94 77 86 Z" fill="#9cd9ff" opacity="0"/>
+        <circle id="blushL" cx="67" cy="92" r="5" fill="#ea9f95" opacity="0.28"/>
+        <circle id="blushR" cx="113" cy="92" r="5" fill="#ea9f95" opacity="0.28"/>
+      </svg>
+      <button class="sanitizer-btn" id="btnSanitizer">
+        <span>🧴 손소독제</span>
+        <span class="cnt" id="sanitizerLabel">+3초</span>
+      </button>
+    </div>
+
+    <div class="chat-box" id="chatBox"></div>
+
+    <div class="tts-bar">
+      <button class="live-btn" id="btnLiveMode">🎙️ 실시간 대화 꺼짐</button>
+      <button class="toggle-btn active" id="btnTtsToggle">🔊 소리 켜짐</button>
+      <select id="voiceSelect" title="환자 목소리"></select>
+      <select id="rateSelect" title="말 속도">
+        <option value="0.88">느리게</option>
+        <option value="1.0" selected>보통</option>
+        <option value="1.15">빠르게</option>
+      </select>
+      <button class="toggle-btn" id="btnTestVoice">들어보기</button>
+      <span style="margin-left:auto;font-size:11px;color:var(--muted)" id="apiStatusText"></span>
+    </div>
+
+    <div class="composer">
+      <input type="text" id="userInput" placeholder="질문 입력 또는 🎤 / 빈칸 Enter로 말하기" />
+      <button class="mic-btn" id="btnMic" title="음성 입력">🎤</button>
+      <button class="send-btn" id="btnSend">보내기</button>
+    </div>
+    <div class="hint">팁: 입력창이 비어 있을 때 <strong>Enter</strong>를 누르면 말하기 시작, 다시 누르면 전송돼요. (Chrome/Edge 권장)</div>
+  </section>
+
+  <!-- Panel 2: Physical Exam -->
+  <section class="panel" id="panel-pe">
+    <div class="card">
+      <div class="pe-header">
+        <h3>신체진찰 <span class="hint">(안저·이경 제외됨)</span></h3>
+        <button class="icon-btn ok" id="btnVital">V/S 확인</button>
+      </div>
+      <div style="height:8px"></div>
+      <div class="postures" id="postureRow">
+        <button class="posture-btn active" data-posture="의자에 앉기">의자에 앉기</button>
+        <button class="posture-btn" data-posture="진찰대에 앉기">진찰대에 앉기</button>
+        <button class="posture-btn" data-posture="진찰대에 눕기">진찰대에 눕기</button>
+        <button class="posture-btn" data-posture="좌측와위(DRE)">좌측와위(DRE)</button>
+      </div>
+    </div>
+
+    <div class="body-map">
+      <div class="part-col" id="leftParts"></div>
+      <div class="body-figure">
+        <svg viewBox="0 0 110 220" width="94" height="188" aria-label="인체 도식">
+          <ellipse cx="55" cy="24" rx="16" ry="20" fill="#f2ccb4"/>
+          <path d="M39 20 C39 5 71 5 71 20 C65 13 45 13 39 20 Z" fill="#4f392c"/>
+          <rect x="49" y="42" width="12" height="12" rx="4" fill="#e8bfa6"/>
+          <path d="M26 60 Q55 50 84 60 L82 126 L28 126 Z" fill="#6aa8cc"/>
+          <rect x="13" y="60" width="13" height="62" rx="6" fill="#6aa8cc"/>
+          <rect x="84" y="60" width="13" height="62" rx="6" fill="#6aa8cc"/>
+          <circle cx="19" cy="126" r="6" fill="#f2ccb4"/>
+          <circle cx="91" cy="126" r="6" fill="#f2ccb4"/>
+          <path d="M30 126 L80 126 L78 210 L58 210 L55 154 L52 210 L32 210 Z" fill="#47555d"/>
+        </svg>
+        <span class="body-posture-tag" id="bodyPostureTag">의자에 앉기</span>
+      </div>
+      <div class="part-col" id="rightParts"></div>
+    </div>
+
+    <div class="pe-actions">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="selectedPartTitle">부위를 선택해 주세요</strong>
+        <span class="hint">동작 클릭 시 시간 자동 가산</span>
+      </div>
+      <div class="pe-action-list" id="peActionList"></div>
+      <div class="pe-log" id="peLog"><div class="hint">아직 수행한 신체진찰이 없어요.</div></div>
+    </div>
+  </section>
+
+  <!-- Panel 3: Education & Feedback -->
+  <section class="panel" id="panel-edu">
+    <div class="edu-box">
+      <strong style="font-size:15px;">환자 교육·설명 & 1분 상태보고</strong>
+      <div class="hint">진단 추론, 검사/치료 계획, 위험신호 안내, 또는 진료 후 1분 환자상태보고 멘트를 적어 보내세요.</div>
+      <textarea id="eduInput" rows="4" placeholder="예: 측정하신 혈압이 두 번 연속 높게 나와서 정확한 확인을 위해 가정혈압/24시간 혈압 모니터링과 기본 혈액·소변·심전도 검사를 진행하겠습니다."></textarea>
+      <button class="icon-btn ok" id="btnSendEdu">대화에 교육 멘트로 추가</button>
+      <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
+      <button class="primary-btn" id="btnEvaluate">진료 종료 및 AI 피드백 받기</button>
+      <div class="feedback-area" id="feedbackArea" style="display:none;"></div>
+    </div>
+  </section>
+
+</div>
+
+<div class="action-overlay" id="actionOverlay">
+  <div class="overlay-box">
+    <div class="big" id="overlayTitle">손소독 중...</div>
+    <div class="small" id="overlaySub">3초</div>
+  </div>
+</div>
+
+<!-- Tips Modal -->
+<div class="modal-backdrop" id="tipsModal">
+  <div class="modal">
+    <h2>12/21 시험 전 필수 4가지 멘트</h2>
+    <div class="tip-card">
+      <strong>1) 항문직장진찰(DRE) 순서</strong><br>
+      검사 필요성·동의 → 프라이버시/보호자 동석 안내 → 좌측와위 → 항문 시진(치핵·치열) → 윤활제 고지("차가울 수 있어요, 힘 빼세요") → 괄약근·종괴·전립선 촉진 → 장갑 묻은 변 색깔/혈액 확인 → 휴지·뒤처리 안내 및 결과 설명
+    </div>
+    <div class="tip-card">
+      <strong>2) 혈압 측정 순서</strong><br>
+      5분 안정 · 등 기대고 발 바닥에 · 팔 심장 높이 → 적절한 커프 크기/위치 → 요골맥박 소실점 촉진(예상 SBP) → +30mmHg 올려 천천히 내리며 청진 → 좌우 비교(필요 시)
+    </div>
+    <div class="tip-card">
+      <strong>3) 갑상샘진찰 동작</strong><br>
+      앞/뒤에서 시진 → 침·물 삼키게 하면서 크기·대칭성·결절·압통·경도 촉진 → 경부 림프절까지 이어서 확인
+    </div>
+    <div class="tip-card">
+      <strong>4) 1분 환자상태보고 틀</strong><br>
+      주호소·핵심 병력(양성/음성) → 신체진찰 소견 → 추정진단 2~3개 → 향후 검사·치료·안전망 계획
+    </div>
+    <div class="modal-foot"><button class="icon-btn ok" id="btnCloseTips">닫기</button></div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <h2>Gemini API 설정</h2>
+    <div class="hint">
+      API 키는 이 브라우저(localStorage)에만 저장되며, 파일에는 저장되지 않습니다. Google Gemini API로 직접 요청돼요.
+    </div>
+    <div class="field">
+      <label for="apiKeyInput">Gemini API Key</label>
+      <input type="password" id="apiKeyInput" placeholder="AIza..." autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="modelInput">모델</label>
+      <select id="modelInput">
+        <option value="gemini-2.5-flash">gemini-2.5-flash (추천 · 빠름)</option>
+        <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        <option value="gemini-2.5-pro">gemini-2.5-pro (정밀 채점)</option>
+      </select>
+    </div>
+    <div class="modal-foot">
+      <button class="icon-btn" id="btnClearKey">키 삭제</button>
+      <button class="icon-btn" id="btnCloseSettings">닫기</button>
+      <button class="icon-btn ok" id="btnSaveSettings">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Case Modal -->
+<div class="modal-backdrop" id="caseModal">
+  <div class="modal">
+    <h2>새 증례 직접 추가</h2>
+    <div class="field"><label>증례 이름</label><input type="text" id="ncTitle" placeholder="예: 두통" /></div>
+    <div class="field"><label>환자 이름 / 나이 / 성별</label><input type="text" id="ncPatient" placeholder="예: 최민수, 34세 남성" /></div>
+    <div class="field"><label>내원 이유</label><input type="text" id="ncReason" placeholder="예: 3일 전부터 시작된 박동성 두통" /></div>
+    <div class="field"><label>활력징후 (V/S)</label><input type="text" id="ncVitals" placeholder="예: BP 128/82, PR 76, RR 16, BT 36.8°C" /></div>
+    <div class="field"><label>숨겨진 병력·설정</label><textarea id="ncSecret" rows="4" placeholder="발현, 동반증상, 과거력, 가족력, 약물력, 걱정거리"></textarea></div>
+    <div class="modal-foot">
+      <button class="icon-btn" id="btnCloseCase">닫기</button>
+      <button class="icon-btn ok" id="btnSaveCase">추가하기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const DEFAULT_CASES = [
+    // ================= 1순위: 최우선 (SP 4 + 상담/면담 3) =================
+    {
+      id: "htn", group: "1순위 · 최우선 (SP·상담·면담)", tag: "p1", tagLabel: "순 · SP실습",
+      title: "혈압이 높아요", name: "김지원", age: 26, gender: "female", regNo: "1234567",
+      hairColor: "#5e4332", shirtColor: "#6fb1d6",
+      reason: "1주일 전 직장 채용검진에서 혈압이 높게 나옴 (170/110, 165/100)",
+      vitals: "혈압 165/100 mmHg, 맥박 84회/분, 호흡 16회/분, 체온 36.6°C",
+      peHint: "혈압 측정(모형) + 심장·가슴 + 갑상샘/복부 잡음 + 부종",
+      secret: `표준화 환자 김지원(26세 여성, 등록번호 1234567). 협조적이고 조금 불안한 직장인.
+- 1주일 전 채용검진 170/110, 재측정 165/100. 평소 무증상이나 가끔 뒷목 뻐근함.
+- 흉통/호흡곤란/시야흐림/두근거림/발한/안면홍조/부종 없음.
+- 최근 업무 스트레스↑, 편의점 도시락·라면 자주 먹음, 커피 하루 3잔.
+- 6개월 전부터 경구피임약(복합) 복용 중! (물으면 말함)
+- 가족력: 아버지 40대부터 고혈압 약 복용. 흡연X, 주 2회 맥주 2~3캔, 운동X.
+- 걱정: "20대인데 평생 혈압약 먹어야 하나요?"
+한 번에 1~2문장, 묻지 않은 정보는 먼저 다 말하지 말 것.`,
+      peFindings: {
+        "오른팔": { "혈압 측정(모형/안정 후)": "오른팔 164/98 mmHg (적절 커프, 심장 높이)." },
+        "왼팔": { "혈압 측정(좌우 비교)": "왼팔 162/98 mmHg (좌우 차이 없음)." },
+        "가슴": { "심음 청진(4대 부위)": "규칙적 S1, S2, 심잡음 없음.", "폐음 청진": "양측 폐야 깨끗함." },
+        "목": { "경동맥 청진/촉진": "잡음(bruit) 없음.", "갑상선 촉진(삼키기)": "비대·결절·압통 없음." },
+        "배": { "복부 청진(신동맥 잡음)": "잡음 없음.", "복부 촉진": "압통/종괴 없음." },
+        "오른다리": { "정강이 앞 오목부종 확인": "부종 없음." },
+        "왼다리": { "정강이 앞 오목부종 확인": "부종 없음." }
+      },
+      checklist: ["안정·커프·자세 지켜 혈압 측정", "이차성 고혈압/표적장기 손상 배제", "경구피임약 복용력 확인", "식습관/카페인/음주/가족력 확인", "심/폐/갑상샘/복부잡음 진찰", "가정혈압·ABPM 확진 계획 및 피임약 상담", "생활습관 교정 교육"]
+    },
+    {
+      id: "constipation", group: "1순위 · 최우선 (SP·상담·면담)", tag: "p1", tagLabel: "소 · SP실습",
+      title: "변비 (+DRE 모형)", name: "정태수", age: 58, gender: "male", regNo: "1452891",
+      hairColor: "#3a3836", shirtColor: "#63857c",
+      reason: "3개월 전부터 변 보기가 힘들고 가끔 변에 피가 비침",
+      vitals: "혈압 134/82 mmHg, 맥박 78회/분, 호흡 16회/분, 체온 36.5°C",
+      peHint: "배진찰(시-청-타-촉) + 항문직장진찰(DRE 모형)",
+      secret: `표준화 환자 정태수(58세 남성, 등록번호 1452891). 약간 무뚝뚝하지만 솔직함.
+- 3개월 전부터 4~5일에 1회 딱딱하고 가는 변, 잔변감 심함.
+- 최근 1개월간 변에 어두운 붉은 피가 두세 번 섞여 나옴. (물으면 말함)
+- 3개월 동안 의도치 않은 체중감소 5kg 있음! 식욕도 줄고 약간 피곤함.
+- 과거력: 고혈압 5년, 철분제/마약성 진통제 복용 없음.
+- 가족력: 형이 60세에 대장암 수술. 대장내시경 해본 적 없음.
+- 사회력: 흡연 20갑년, 주 2회 소주 1병, 채소/물 섭취 적음.
+한 번에 1~2문장으로 답하고, 경고증상(혈변·체중감소·가족력)은 물을 때 정확히 말할 것.`,
+      peFindings: {
+        "배": { "시진": "팽만/흉터 없음.", "청진": "장음 정상.", "타진": "전반적 고창음, 탁음 없음.", "촉진": "좌하복부 경한 불편감, 뚜렷한 반발압통 없음." },
+        "항문·직장(DRE)": { "시진(좌측와위)": "외치핵·치열·발적·종괴 없음.", "괄약근 긴장도 확인": "정상 긴장도.", "직장 내 촉진": "시계방향 7시 위치(항문연 5cm)에 단단하고 불규칙한 종괴 촉지됨(+).", "장갑 변/혈액 확인": "암적색 혈액이 소량 묻어 나옴(+)." }
+      },
+      checklist: ["배변 양상/기간/잔변감 확인", "대장암 경고증상(혈변·체중감소·변 굵기 변화) 확인", "약물력·가족력·대장내시경력 확인", "배진찰 시-청-타-촉", "DRE 설명·동의·프라이버시·좌측와위·윤활제 고지", "DRE 후 뒤처리 안내 및 결과 설명", "대장내시경/혈액검사 필요성 및 식이·수분 안내"]
+    },
+    {
+      id: "anemia", group: "1순위 · 최우선 (SP·상담·면담)", tag: "p1", tagLabel: "혈 · SP실습",
+      title: "빈혈 / 피로 / 어지럼증", name: "한소희", age: 31, gender: "female", regNo: "1789234",
+      hairColor: "#4b3328", shirtColor: "#9c8fb3",
+      reason: "2달 전부터 쉽게 피곤하고 계단 오를 때 어지럽고 숨참",
+      vitals: "혈압 106/68 mmHg, 맥박 98회/분, 호흡 18회/분, 체온 36.6°C",
+      peHint: "결막·손톱·구강 시진 + 심장진찰 + 배진찰 (+ 필요시 DRE)",
+      secret: `표준화 환자 한소희(31세 여성, 등록번호 1789234). 지쳐 보이는 직장인.
+- 2달 전부터 전신 피로감, 계단 2층만 올라가도 숨차고 어지러움, 두근거림.
+- 얼음을 자꾸 씹어 먹는 버릇(이식증) 생김.
+- 생리: 최근 6개월간 양이 확 늘어서(과다월경) 큰 패드를 2시간마다 교체, 덩어리 피 나옴. (물으면 말함)
+- 흑색변/혈변/토혈 없음. 위장약이나 진통제 장기 복용 없음.
+- 식습관: 다이어트로 육류 거의 안 먹고 샐러드·커피 위주.
+- 임신 가능성 없음(LMP 1주 전).
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "눈": { "결막 창백/공막 황달": "양측 안검결막 뚜렷한 창백(+), 황달 없음." },
+        "입·목안": { "구강점막·혀 시진": "혀 유두 약간 위축, 점막 창백." },
+        "손": { "손톱·창백 확인": "손톱 바닥 창백, 약간 얇고 편평함(스푼형 초기)." },
+        "가슴": { "심음 청진(4대 부위)": "빈맥(98회), 기능성 수축기 심잡음(Grade 2/6)." },
+        "배": { "촉진": "압통/간비종대 없음." },
+        "항문·직장(DRE)": { "장갑 변/혈액 확인": "정상 갈색 변, 잠혈 의심 소견 없음." }
+      },
+      checklist: ["빈혈 증상(피로·어지럼·호흡곤란·이식증) 확인", "출혈 병력(월경량·흑색변·혈변·혈뇨) 확인", "식이/다이어트/약물력 확인", "결막·입안·손톱 시진 + 심장/배 진찰", "철결핍성 빈혈 의심 및 CBC/철/페리틴 검사 안내", "산부인과 진료(과다월경 원인) 및 철분제 복용 교육"]
+    },
+    {
+      id: "smoking", group: "1순위 · 최우선 (SP·상담·면담)", tag: "counsel", tagLabel: "호 · SP상담", noPE: true,
+      title: "금연상담 (5A's)", name: "김도현", age: 42, gender: "male", regNo: "2039411",
+      hairColor: "#2b2826", shirtColor: "#667d8a",
+      reason: "건강검진에서 폐기능이 떨어졌다는 말을 듣고 금연 상담하러 옴",
+      vitals: "혈압 136/86 mmHg, 맥박 78회/분, 호흡 16회/분, 체온 36.6°C",
+      peHint: "상담 문항 — 신체진찰 생략 가능 (5A's 적용)",
+      secret: `표준화 환자 김도현(42세 남성, 등록번호 2039411). 반신반의하는 직장인 흡연자.
+- 20년간 하루 1갑 흡연(20갑년). 아침에 일어나자마자 10분 이내 첫 담배(니코틴 의존도 높음).
+- 2년 전 의지로 끊으려다 3일 만에 회식자리에서 실패.
+- 금연 의지: 10점 만점에 6~7점 ("끊어야 하는 건 아는데, 스트레스랑 살찔까 봐 걱정돼요").
+- 주변 환경: 직장 동료 대부분 흡연, 아내는 금연 강하게 원함.
+- 과거력: 특이 정신과 병력/발작 없음.
+한 번에 1~2문장으로 솔직하게 반응하세요.`,
+      peFindings: {},
+      checklist: ["Ask: 흡연력(갑년·아침 첫 담배·의존도 Fagerstrom) 확인", "Advise: 명확하고 개인화된 금연 권고", "Assess: 금연 의지 평가 및 장애요인/실패 경험 탐색", "Assist: 금연일(D-day) 설정, 니코틴 대체요법·약물(바레니클린 등) 안내, 대처법", "Arrange: 1~2주 내 추적관찰 약속"]
+    },
+    {
+      id: "badnews", group: "1순위 · 최우선 (SP·상담·면담)", tag: "counsel", tagLabel: "혈 · 상담(SPIKES)", noPE: true,
+      title: "나쁜 소식 전하기 (SPIKES)", name: "박영숙", age: 61, gender: "female", regNo: "3102944",
+      hairColor: "#48423e", shirtColor: "#8f7d99",
+      reason: "지난주 시행한 대장내시경 조직검사 결과를 들으러 보호자 없이 혼자 방문",
+      vitals: "혈압 130/80 mmHg, 맥박 74회/분, 호흡 16회/분, 체온 36.5°C",
+      peHint: "상담 문항 — 신체진찰 생략 가능 (SPIKES 프로토콜)",
+      secret: `표준화 환자 박영숙(61세 여성, 등록번호 3102944).
+- 진단은 대장암(진행성, 추가 CT·병기 검사 필요).
+- 환자 인식: "용종 뗀 줄로만 알았어요... 괜찮은 거죠?" 아직 암이라고 생각 못 함.
+- 감정 반응: 암이라는 말을 들으면 크게 놀라 침묵하거나 "제가 잘못 살았나 봐요... 얼마나 살 수 있어요?"라며 불안·눈물 보임.
+- 의사에게 듣고 싶은 것: 솔직하지만 따뜻하게 설명, 다음 검사/치료 단계, 혼자 왔으니 가족과 다시 설명할 수 있는지.
+한 번에 1~2문장, 의사의 공감 태도에 따라 반응이 부드러워지게 연기하세요.`,
+      peFindings: {},
+      checklist: ["S(Setting): 프라이버시 확보, 동석자 여부 확인, 착석", "P(Perception): 환자가 검사·병에 대해 얼마나 아는지 먼저 질문", "I(Invitation): 어느 정도 자세히 듣고 싶은지 동의 확인", "K(Knowledge): 경고 멘트 후 쉬운 말로 조금씩 나누어 전달", "E(Emotions): 감정 수용·공감·침묵 기다리기", "S(Strategy & Summary): 추가 검사/치료 계획·지지체계·다음 방문 안내"]
+    },
+    {
+      id: "consent", group: "1순위 · 최우선 (SP·상담·면담)", tag: "counsel", tagLabel: "공통 · 면담흡수", noPE: true,
+      title: "설명동의서 받기 (수혈/내시경)", name: "이민재", age: 49, gender: "male", regNo: "4098123",
+      hairColor: "#2d2a28", shirtColor: "#5e7a6d",
+      reason: "위장관 출혈(Hb 6.8)로 입원 중이며 적혈구 수혈 설명동의서를 받아야 함",
+      vitals: "혈압 102/64 mmHg, 맥박 104회/분, 호흡 20회/분, 체온 36.7°C",
+      peHint: "상담/면담 흡수 문항 — 신체진찰 생략 가능",
+      secret: `표준화 환자 이민재(49세 남성, 등록번호 4098123).
+- 수혈 자체에 막연한 두려움: "남의 피 맞다가 에이즈나 간염 걸리는 거 아니에요? 꼭 맞아야 하나요?"
+- 종교적 거부 없음. 충분히 설명 듣고 질문이 해소되면 동의함.
+한 번에 1~2문장으로 질문/걱정 표현하세요.`,
+      peFindings: {},
+      checklist: ["환자 신원 확인 및 현재 상태 설명(수혈 필요 이유)", "수혈 방법·소요 시간·기대 효과(이익) 설명", "주요 부작용/합병증(발열·두드러기·용혈·감염 드묾 등) 설명", "대안 및 미시행 시 위험 설명", "이해 여부 확인·질문 기회 제공", "자발적 동의 및 서명 확인"]
+    },
+    {
+      id: "handoff", group: "1순위 · 최우선 (SP·상담·면담)", tag: "counsel", tagLabel: "공통 · 면담흡수", noPE: true,
+      title: "환자상태보고 (1분 보고)", name: "지도전문의", age: 45, gender: "male", regNo: "REPORT",
+      hairColor: "#333333", shirtColor: "#4f6270",
+      reason: "방금 진료한 급성 복통 환자(우하복부 압통·반발압통·발열 37.8°C)를 교수님께 보고",
+      vitals: "환자 V/S: BP 116/72, PR 92, RR 18, BT 37.8°C",
+      peHint: "교수님 역할 AI에게 주호소→핵심병력→진찰→추정진단→계획 순으로 보고",
+      secret: `당신은 의과대학 지도전문의(교수님)입니다. 학생이 방금 본 환자(22세 여성 이서연, 어제 저녁 명치 통증 → 오늘 우하복부 이동, 발열 37.8°C, 식욕부진·구토 1회, LMP 2주 전 정상, McBurney 반발압통+, Rovsing+, CVA-)를 보고합니다.
+학생의 보고를 듣고 빠진 핵심 정보(예: LMP/임신반응검사, 활력징후, 반발압통 여부, 감별진단, 금식/수액/CT 계획)가 있으면 날카롭게 1~2개 질문하세요.`,
+      peFindings: {},
+      checklist: ["S: 환자 기본 정보·주호소·한 줄 요약", "B: 핵심 양성/음성 병력(LMP 포함)", "A: V/S + 주요 신체진찰 + 추정진단 2~3개", "R: 검사(CBC·CRP·임신반응·CT)·처치(금식·수액) 계획"]
+    },
+
+    // ================= 2순위: 유력 (CBL · 주호소) =================
+    {
+      id: "palpitation", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "순 · CBL",
+      title: "두근거림 (+갑상샘진찰)", name: "오지민", age: 29, gender: "female", regNo: "5102931",
+      hairColor: "#4e3629", shirtColor: "#75a6b8",
+      reason: "1달 전부터 가만히 있어도 심장이 빨리 뛰고 손이 떨림",
+      vitals: "혈압 136/66 mmHg, 맥박 112회/분(규칙적), 호흡 18회/분, 체온 37.2°C",
+      peHint: "갑상샘진찰(삼키기) + 경부 림프절 + 심장진찰 + 손떨림",
+      secret: `표준화 환자 오지민(29세 여성).
+- 1달 전부터 심장이 쿵쾅거리고 더위를 많이 타며 땀이 많아짐.
+- 식욕은 좋은데 체중이 4kg 빠짐! 설사 잦아짐, 잠이 안 오고 예민함.
+- 목 앞쪽이 조금 부은 것 같음. (물으면 말함)
+- 카페인 하루 1잔, 약물/다이어트약/건강보조제 없음. 흉통/실신 없음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "목": { "갑상선 촉진(삼키기)": "양측 미만성 갑상샘 비대(grade 2), 압통 없음, 부드러움, 잡음(bruit) 약간.", "경부 림프절 촉진": "비대 없음." },
+        "손": { "손 떨림(자세성)": "양손 뻗을 때 미세한 떨림(fine tremor)+, 손바닥 따뜻하고 축축함." },
+        "눈": { "안구돌출/눈꺼풀 뒤처짐": "경한 안구돌출 의심." },
+        "가슴": { "심음 청진(4대 부위)": "빈맥(112회), 규칙적, 잡음 없음." }
+      },
+      checklist: ["두근거림 양상(규칙성·시작/종료·동반증상) 확인", "갑상샘항진증 증상(체중감소·더위·발한·손떨림·설사) 확인", "카페인/약물/다이어트약/빈혈 배제", "갑상샘진찰(삼킴 동반) + 손떨림 + 심장진찰", "TFT(TSH/fT4)·EKG·CBC 검사 계획 설명"]
+    },
+    {
+      id: "neckmass", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "혈 · CBL",
+      title: "목덩이 (+갑상샘/림프절)", name: "강민석", age: 27, gender: "male", regNo: "5293841",
+      hairColor: "#2d2825", shirtColor: "#5e7a8c",
+      reason: "3주 전부터 왼쪽 목에 덩이가 만져지고 점점 커짐",
+      vitals: "혈압 118/76 mmHg, 맥박 86회/분, 호흡 16회/분, 체온 37.5°C",
+      peHint: "경부 림프절 촉진 + 갑상샘진찰 + B증상 확인",
+      secret: `표준화 환자 강민석(27세 남성).
+- 3주 전 샤워하다 왼쪽 목 옆(쇄골 위·측경부)에 통증 없는 덩이 발견.
+- 최근 1달간 밤에 잠옷이 젖을 정도의 식은땀(야간발한), 미열, 체중 4kg 감소! (B증상 — 물으면 말함)
+- 목 통증, 삼킴곤란, 쉰목소리, 기침 없음. 결핵 접촉력 없음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "목": { "경부 림프절 촉진": "좌측 측경부·쇄골상부 2.5cm, 단단하고 고무 같은(rubbery) 무통성 림프절 촉지(+).", "갑상선 촉진(삼키기)": "갑상샘 결절·비대 없음." },
+        "배": { "촉진": "좌상복부 비장비대 의심." }
+      },
+      checklist: ["종괴 위치·크기·기간·압통·성장 속도 확인", "B증상(발열·야간발한·체중감소) 확인", "감염/결핵/갑상샘 감별", "경부 림프절 전 구역 + 갑상샘 + 비장 진찰", "림프종 등 감별 및 초음파/조직검사/CT 계획 안내"]
+    },
+    {
+      id: "chestpain", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "순·호 · CBL",
+      title: "가슴통증", name: "박준호", age: 54, gender: "male", regNo: "2345678",
+      hairColor: "#2d2a28", shirtColor: "#5b7c8d",
+      reason: "2시간 전부터 가슴 한가운데가 조이는 듯이 아픔",
+      vitals: "혈압 148/92 mmHg, 맥박 98회/분, 호흡 22회/분, 체온 36.7°C, SpO2 97%",
+      peHint: "가슴진찰(폐 시·촉·타·청진 + 심장) + 양팔 혈압",
+      secret: `표준화 환자 박준호(54세 남성). 약간 숨차고 찡그린 말투.
+- 2시간 전 식사 후 갑자기 명치 위~가슴 한가운데 조이는 통증(7~8/10), 왼팔·왼쪽 턱 방사통.
+- 식은땀, 메스꺼움. 가만히 있어도 지속됨.
+- 2달 전부터 계단 오를 때 가슴 답답했다 쉬면 호전됨.
+- 과거력: 고혈압(불규칙 복용), 고지혈증(미치료). 가족력: 부친 50대 심근경색 사망. 흡연 30갑년.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "가슴": { "흉벽 압통 확인": "압통 재현 안 됨.", "심음 청진(4대 부위)": "빈맥(98회), 규칙적, 잡음 없음.", "폐음 청진": "양측 기저부 미세 수포음 없음." },
+        "오른팔": { "혈압 측정(모형/안정 후)": "148/92 mmHg." },
+        "왼팔": { "혈압 측정(좌우 비교)": "146/90 mmHg (차이 없음)." }
+      },
+      checklist: ["응급 인지 및 V/S 확인", "OPQRST·방사통·식은땀 확인", "심혈관 위험인자 확인", "흉벽압통·심폐청진·양팔혈압", "ACS 의심 및 즉시 EKG·심근효소·CXR 안내"]
+    },
+    {
+      id: "dyspnea", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "순·호 · CBL",
+      title: "호흡곤란", name: "최성철", age: 67, gender: "male", regNo: "6021844",
+      hairColor: "#5c5c5c", shirtColor: "#5f7a85",
+      reason: "1주일 전부터 숨이 차고 밤에 누우면 더 답답함",
+      vitals: "혈압 142/88 mmHg, 맥박 102회/분, 호흡 24회/분, 체온 36.6°C, SpO2 92%",
+      peHint: "폐진찰(시·촉·타·청진) + 심장(JVP) + 하지 부종",
+      secret: `표준화 환자 최성철(67세 남성). 문장 중간에 숨을 고름.
+- 1주일 전부터 평지 걸어도 숨참. 밤에 누우면 숨차서 베개 2~3개 베고 앉아 잠(기좌호흡/PND).
+- 최근 양쪽 발목이 심하게 붓고 체중 3kg 증가.
+- 기침 약간, 거품 섞인 옅은 가래. 흉통/발열/객혈 없음.
+- 과거력: 고혈압 15년, 당뇨 10년, 3년 전 심근경색 스텐트.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "가슴": { "폐음 청진": "양측 하부 폐야 수포음(crackles) 청진됨.", "심음 청진(4대 부위)": "S3 분마율음(+), 빈맥." },
+        "목": { "경정맥 팽대(JVP) 확인": "JVP 상승(45도에서 5cm 이상)." },
+        "오른다리": { "정강이 앞 오목부종 확인": "양측 2+ 오목부종(+)." },
+        "왼다리": { "정강이 앞 오목부종 확인": "양측 2+ 오목부종(+)." }
+      },
+      checklist: ["기좌호흡/PND/하지부종 확인", "심부전 vs COPD/폐렴/폐색전 감별", "폐청진(수포음)·JVP·S3·부종 진찰", "CXR·EKG·BNP·심초음파 계획 안내"]
+    },
+    {
+      id: "cough", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "호 · CBL",
+      title: "만성기침", name: "김미영", age: 47, gender: "female", regNo: "6193842",
+      hairColor: "#3e2e24", shirtColor: "#7c9487",
+      reason: "2달 넘게 마른기침이 계속되고 밤에 더 심함",
+      vitals: "혈압 126/78 mmHg, 맥박 76회/분, 호흡 16회/분, 체온 36.6°C",
+      peHint: "폐진찰 + 구강/인두 + ACEi 약물력 확인",
+      secret: `표준화 환자 김미영(47세 여성). 가끔 마른기침("콜록").
+- 10주 전부터 가래 없는 마른기침, 찬 공기 마시거나 새벽에 더 심함. 가끔 가슴 답답하고 쌕쌕거림.
+- 3달 전부터 고혈압 약을 새로 먹기 시작했는데 이름을 잘 모름(ACEi 가능성도 열어둠).
+- 속쓰림/신물/후비루/발열/체중감소/객혈 없음.
+- 비흡연자. 어릴 때 알레르기 비염·아토피 있음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "가슴": { "폐음 청진": "양측 폐야에서 경한 호기 시 천명음(wheezing) 들림.", "시·촉·타진": "대칭적 흉곽 움직임, 정상 공명음." },
+        "입·목안": { "구강점막·인두 시진": "후비루(자갈모양 인두) 없음." }
+      },
+      checklist: ["기침 기간·가래·악화 시간 확인", "천식/COPD/후비루/GERD/결핵/폐암 감별", "ACEi 등 약물력 확인", "폐 시·촉·타·청진", "CXR·폐기능검사(PFT)·약물 변경 검토 안내"]
+    },
+    {
+      id: "hemoptysis", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "호 · CBL",
+      title: "객혈", name: "이영호", age: 62, gender: "male", regNo: "6234890",
+      hairColor: "#504d4a", shirtColor: "#6d7075",
+      reason: "3주 전부터 기침할 때 피가 섞여 나옴",
+      vitals: "혈압 128/80 mmHg, 맥박 84회/분, 호흡 18회/분, 체온 37.3°C",
+      peHint: "폐진찰 + 림프절 + 객혈 vs 토혈/코피 감별",
+      secret: `표준화 환자 이영호(62세 남성).
+- 3주 전부터 기침할 때 선홍색 피가 줄처럼 섞인 가래가 나옴(소주잔 반 잔 이하).
+- 음식물 찌꺼기나 흑색변 없음(토혈 아님). 코피 없음.
+- 최근 2달간 체중 6kg 감소, 미열, 피로감, 쉰목소리 약간.
+- 흡연 40갑년(현재도 하루 1갑). 과거 결핵 병력 없음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "가슴": { "폐음 청진": "우상폐야 호흡음 약간 감소.", "타진": "우상폐야 경한 탁음." },
+        "목": { "경부 림프절 촉진": "우측 쇄골상부 1.5cm 단단한 림프절 촉지." },
+        "손": { "곤봉지·청색증": "양손 곤봉지(clubbing) 소견." }
+      },
+      checklist: ["객혈 vs 토혈 vs 비출혈 감별", "출혈량·기간·흡연력·체중감소·결핵 접촉력 확인", "폐진찰·림프절·곤봉지 확인", "폐암/폐결핵 감별 및 CXR·흉부CT·객담검사 안내"]
+    },
+    {
+      id: "abd_pain", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "소 · 주호소강의",
+      title: "급성복통 (충수염)", name: "이서연", age: 22, gender: "female", regNo: "3456789",
+      hairColor: "#463125", shirtColor: "#8fa8c8",
+      reason: "어제 저녁부터 배가 아프다가 오늘 아침 오른쪽 아랫배가 더 아픔",
+      vitals: "혈압 116/72 mmHg, 맥박 92회/분, 호흡 18회/분, 체온 37.8°C",
+      peHint: "배진찰(시-청-타-촉, McBurney·Rovsing) + CVA",
+      secret: `표준화 환자 이서연(22세 여성).
+- 어제 저녁 명치 통증 → 오늘 새벽 우하복부(RLQ)로 이동, 찌르는 통증.
+- 걷거나 기침할 때 악화. 식욕부진, 오심·구토 1회. 설사/혈변/배뇨통 없음.
+- LMP 2주 전 정상, 성경험 없음(임신 가능성 없음).
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "배": { "시진": "팽만/흉터 없음.", "청진": "장음 약간 감소.", "촉진(RLQ/McBurney)": "우하복부 압통·반발압통 뚜렷함(+).", "특수 검사(Rovsing/Psoas)": "Rovsing 징후 양성(+)." },
+        "등": { "CVA 압통(타진)": "양측 없음." }
+      },
+      checklist: ["통증 이동(명치→RLQ) 확인", "발열·식욕부진·구토·배변/배뇨 확인", "가임기 여성 LMP·임신 가능성 확인", "배진찰 시-청-타-촉 + McBurney/Rovsing/CVA", "금식·수액·혈액검사·임신반응·CT 계획 안내"]
+    },
+    {
+      id: "jaundice", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "소 · CBL",
+      title: "황달", name: "송재훈", age: 52, gender: "male", regNo: "7123491",
+      hairColor: "#2f2c29", shirtColor: "#637f82",
+      reason: "5일 전부터 눈이 노래지고 소변이 콜라색으로 나옴",
+      vitals: "혈압 124/78 mmHg, 맥박 82회/분, 호흡 16회/분, 체온 37.9°C",
+      peHint: "공막·피부 시진 + 배진찰(우상복부 Murphy 징후)",
+      secret: `표준화 환자 송재훈(52세 남성).
+- 5일 전부터 눈 흰자위 황달, 진한 갈색 소변, 회색빛 변, 가려움증.
+- 우상복부(RUQ)가 기름진 음식 먹은 뒤 뻐근하고 오른쪽 등으로 뻗치는 통증 있음.
+- 어제부터 오한과 미열. 음주: 주 2회 소주 반 병. 해외여행·한약·수혈력 없음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "눈": { "결막 창백/공막 황달": "양측 공막 뚜렷한 황달(+)." },
+        "배": { "촉진(RUQ/Murphy)": "우상복부 압통(+), Murphy 징후 양성(+).", "시진": "복부 팽만 없음." }
+      },
+      checklist: ["황달 기간·소변색·회색변·가려움증(폐쇄성) 확인", "발열·우상복부 통증(Charcot 삼징후) 확인", "간염 위험인자(음주·약물·한약·수혈·여행) 확인", "공막 황달 + 배진찰(Murphy)", "LFT/빌리루빈·초음파/CT·금식/항생제 설명"]
+    },
+    {
+      id: "ascites", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "소 · CBL",
+      title: "복부팽만 / 복수", name: "윤상민", age: 57, gender: "male", regNo: "7238901",
+      hairColor: "#423e3b", shirtColor: "#6e7c85",
+      reason: "한 달 전부터 배가 계속 불러오고 다리도 붓는다",
+      vitals: "혈압 108/68 mmHg, 맥박 88회/분, 호흡 18회/분, 체온 36.6°C",
+      peHint: "배진찰(팽만·옆구리 탁음·이동성 탁음) + 간질환 징후",
+      secret: `표준화 환자 윤상민(57세 남성).
+- 1달 전부터 배가 눈에 띄게 불러와 허리띠가 안 잠김, 체중 5kg 증가.
+- 매일 소주 1~2병씩 30년 음주. 2년 전 간이 안 좋다는 말 들었으나 추적 안 함.
+- 발목 부종, 멍이 잘 듦. 열/복통/흑색변/의식저하 없음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "배": { "시진": "전반적 팽만, 배꼽 돌출, 정맥 확장 약간.", "타진(이동성 탁음)": "양측 옆구리 탁음, 이동성 탁음(shifting dullness) 양성(+).", "촉진": "복벽 긴장으로 깊은 촉진 제한, 압통 없음." },
+        "가슴": { "피부 시진": "앞가슴 거미혈관종(spider angioma) 3개." },
+        "눈": { "결막 창백/공막 황달": "경한 공막 황달(+)." }
+      },
+      checklist: ["팽만 기간·체중 변화·소변량 확인", "음주력·간염·심/신장질환 확인", "배진찰(이동성 탁음) + 만성간질환 징후", "초음파·혈액검사·복수천자 필요성 및 금주/저염식 교육"]
+    },
+    {
+      id: "dysphagia", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "소 · CBL",
+      title: "삼킴곤란", name: "조병철", age: 64, gender: "male", regNo: "7391042",
+      hairColor: "#524f4d", shirtColor: "#63727d",
+      reason: "2달 전부터 밥을 삼키면 가슴 쪽에서 걸리는 느낌이 듦",
+      vitals: "혈압 130/80 mmHg, 맥박 78회/분, 호흡 16회/분, 체온 36.5°C",
+      peHint: "구강/경부 림프절 + 배진찰 + 진행성 경고증상",
+      secret: `표준화 환자 조병철(64세 남성).
+- 2달 전 고기/밥 등 고형식이 명치 위에서 걸리더니, 이제는 죽도 걸림(점진적 진행!).
+- 최근 2달 체중 7kg 감소, 식욕부진, 약간 쉰목소리.
+- 흡연 35갑년, 주 4회 소주 1병. 평소 속쓰림 가끔 있음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "목": { "경부 림프절 촉진": "좌측 쇄골상부 1cm 단단한 림프절 촉지 의심." },
+        "입·목안": { "구강점막·인두 시진": "특이 종괴·염증 없음." }
+      },
+      checklist: ["고형식→유동식 진행성 여부(기질적 vs 운동성) 확인", "체중감소·쉰목소리·흑색변 경고증상 확인", "흡연/음주/역류 병력 확인", "구강·경부림프절·복부 진찰", "위내시경(조직검사)·CT 필요성 안내"]
+    },
+    {
+      id: "diarrhea", group: "2순위 · 유력 (CBL · 주호소)", tag: "p2", tagLabel: "소 · 주호소강의",
+      title: "설사", name: "신유진", age: 25, gender: "female", regNo: "7492031",
+      hairColor: "#463125", shirtColor: "#7aa89e",
+      reason: "이틀 전부터 하루 7~8번 물 같은 설사를 함",
+      vitals: "혈압 104/66 mmHg, 맥박 98회/분, 호흡 18회/분, 체온 37.9°C",
+      peHint: "탈수 징후(구강·피부탄력) + 배진찰",
+      secret: `표준화 환자 신유진(25세 여성).
+- 이틀 전 해산물/회 모임을 다녀온 뒤 하루 7~8번 물 설사, 경한 배꼽 주위 경련성 복통.
+- 피/점액 섞이지 않음. 소변량이 조금 줄고 입이 마름.
+- 함께 먹은 친구 1명도 설사 중. 최근 항생제 복용 없음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "입·목안": { "혀·구강점막 탈수 확인": "혀 약간 마름(경한 탈수)." },
+        "배": { "청진": "장음 항진.", "촉진": "배꼽 주변 경한 압통, 반발압통 없음." }
+      },
+      checklist: ["설사 양상(수양성 vs 혈성)·횟수·탈수 여부 확인", "음식/여행/항생제/주변 환자 확인", "구강탈수·V/S·배진찰", "수분/전해질 보충·적절한 지사제 주의·응급 재방문 신호 안내"]
+    },
+
+    // ================= 3순위: 보조 (CBL · 증례토의) =================
+    {
+      id: "syncope", group: "3순위 · 보조 (CBL · 증례)", tag: "", tagLabel: "순 · CBL",
+      title: "실신", name: "서민우", age: 68, gender: "male", regNo: "8102934",
+      hairColor: "#585858", shirtColor: "#637282",
+      reason: "어제 걷다가 갑자기 눈앞이 캄캄해지면서 잠시 쓰러짐",
+      vitals: "누운 혈압 136/80, 기립 1분 112/70, 맥박 54회/분(느림), 호흡 16",
+      peHint: "기립성 혈압 + 심장진찰(서맥·잡음)",
+      secret: `표준화 환자 서민우(68세 남성).
+- 어제 저녁 평지 걷다가 전구증상(어지럼·땀·메스꺼움) 거의 없이 갑자기 10초간 의식 소실 후 금방 깸.
+- 혀 깨묾/경련/대소변 실금 없음. 쓰러지면서 왼쪽 팔꿈치 타박상.
+- 고혈압·전립선비대증 약 복용 중(최근 약 용량 늘림).
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "오른팔": { "혈압 측정(모형/안정 후)": "누운 자세 136/80 → 기립 112/70 mmHg." },
+        "가슴": { "심음 청진(4대 부위)": "서맥(54회/분), 규칙적, 잡음 없음." }
+      },
+      checklist: ["전구증상 유무(심인성 vs 미주신경성 vs 기립성)", "경련/실금 배제 및 약물력 확인", "기립성 혈압 + 심장진찰", "EKG·홀터·혈액검사·낙상 안전 교육"]
+    },
+    {
+      id: "murmur", group: "3순위 · 보조 (CBL · 증례)", tag: "", tagLabel: "순 · CBL",
+      title: "심잡음", name: "문지현", age: 66, gender: "female", regNo: "8209183",
+      hairColor: "#5e5753", shirtColor: "#8b7c96",
+      reason: "동네 의원 검진에서 심잡음이 들린다고 큰 병원 가보라 함",
+      vitals: "혈압 126/88 mmHg, 맥박 74회/분, 호흡 16회/분, 체온 36.5°C",
+      peHint: "4대 심음 청진 부위 + 경동맥 전파 확인",
+      secret: `표준화 환자 문지현(66세 여성).
+- 최근 몇 달간 빨리 걸으면 숨이 약간 차고, 한 번 아찔했던 적 있음.
+- 흉통은 없으나 무거운 짐 들 때 가슴 묵직한 느낌 가끔 있음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "가슴": { "심음 청진(4대 부위)": "우측 2번째 늑간(대동맥판 부위)에서 거친 수축기 박출성 잡음(Grade 3/6), 경동맥으로 전파됨." },
+        "목": { "경동맥 청진/촉진": "느리고 약한 맥박(pulsus parvus et tardus) 의심." }
+      },
+      checklist: ["대동맥판 협착 3대 증상(호흡곤란·흉통·실신) 확인", "4대 심음 청진 + 경동맥 전파", "심초음파 검사 계획·과도한 운동 주의·응급증상 안내"]
+    },
+    {
+      id: "bleeding", group: "3순위 · 보조 (CBL · 증례)", tag: "", tagLabel: "혈 · CBL",
+      title: "출혈경향 / 쉽게 멍이 듬", name: "김나연", age: 23, gender: "female", regNo: "8391029",
+      hairColor: "#4b3629", shirtColor: "#a08f89",
+      reason: "2주 전부터 부딪힌 적 없는데 다리에 멍과 빨간 점이 생김",
+      vitals: "혈압 114/72 mmHg, 맥박 80회/분, 호흡 16회/분, 체온 36.6°C",
+      peHint: "피부/점막(점상출혈·자반) + 잇몸/비출혈 확인",
+      secret: `표준화 환자 김나연(23세 여성).
+- 2주 전부터 양쪽 종아리에 붉은 깨알 같은 점(점상출혈)과 큰 멍이 여러 개 생김.
+- 양치할 때 잇몸피가 평소보다 잘 나고, 이번 생리 양도 늘었음.
+- 3주 전 심한 감기 앓았음. 복용 약/항응고제 없음. 관절 부종/가족력 없음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "오른다리": { "피부 시진": "양측 종아리 다발성 점상출혈(petechiae) 및 자반." },
+        "입·목안": { "구강점막·잇몸 시진": "잇몸 경한 출혈 흔적." },
+        "배": { "촉진": "간비종대 없음." }
+      },
+      checklist: ["점상출혈/점막출혈(혈소판) vs 관절출혈(응고인자) 감별", "선행 감염·약물력·가족력 확인", "피부·구강·간비종대 진찰", "CBC/혈소판·말초혈액도말·응고검사 및 출혈 주의 교육"]
+    },
+    {
+      id: "fever_wl", group: "3순위 · 보조 (CBL · 증례)", tag: "", tagLabel: "혈 · 증례토의",
+      title: "발열 / 체중감소", name: "배성호", age: 59, gender: "male", regNo: "8492031",
+      hairColor: "#474340", shirtColor: "#5c706b",
+      reason: "3주째 오후마다 열이 나고 두 달 새 체중이 5kg 빠짐",
+      vitals: "혈압 122/76 mmHg, 맥박 90회/분, 호흡 18회/분, 체온 38.1°C",
+      peHint: "림프절 + 폐 + 배진찰 + 감별(감염·종양·자가면역)",
+      secret: `표준화 환자 배성호(59세 남성).
+- 3주째 오후·밤마다 38°C 전후 발열, 야간발한, 식욕부진, 체중 5kg 감소.
+- 가벼운 기침 있으나 객혈 없음. 발진·관절통·해외여행력 없음.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "목": { "경부 림프절 촉진": "우측 측경부 1.5cm 림프절 2개 촉지." },
+        "가슴": { "폐음 청진": "양측 깨끗함." },
+        "배": { "촉진": "뚜렷한 압통 없음." }
+      },
+      checklist: ["발열 패턴·B증상·감염/여행/접촉력 확인", "결핵·림프종·자가면역·만성감염 감별", "림프절·심폐·배진찰", "혈액검사·CXR·CT·조직검사 계획 안내"]
+    },
+    {
+      id: "rhinitis", group: "3순위 · 보조 (CBL · 증례)", tag: "", tagLabel: "호 · CBL(후순위)",
+      title: "콧물 / 코막힘", name: "이수빈", age: 21, gender: "female", regNo: "8593012",
+      hairColor: "#4e382b", shirtColor: "#8ea8ba",
+      reason: "일주일 넘게 맑은 콧물과 코막힘, 재채기가 멈추지 않음",
+      vitals: "혈압 112/70 mmHg, 맥박 74회/분, 호흡 16회/분, 체온 36.5°C",
+      peHint: "이경 검사 제외 — 비강·부비동·문진 위주",
+      secret: `표준화 환자 이수빈(21세 여성).
+- 아침에 맑은 콧물·연속 재채기·코/눈 가려움 심함. 발열·누런 콧물·얼굴 통증 없음.
+- 봄·가을마다 반복, 부모님 중 알레르기 비염 있음. 최근 반려묘 키우기 시작.
+한 번에 1~2문장으로 답할 것.`,
+      peFindings: {
+        "코": { "비강 시진": "하비갑개 창백하고 부종, 맑은 콧물.", "부비동 압통": "압통 없음." }
+      },
+      checklist: ["알레르기 vs 급성 비부비동염 감별", "환경/반려동물/가족력/약물력 확인", "회피요법·비강 스테로이드/항히스타민 교육"]
+    }
+  ];
+
+  const BODY_PARTS_LEFT = ["눈", "귀", "코", "목", "오른팔", "손", "오른다리", "발", "전신(서기)"];
+  const BODY_PARTS_RIGHT = ["얼굴", "입·목안", "가슴", "등", "배", "왼팔", "항문·직장(DRE)", "왼다리"];
+
+  const DEFAULT_PART_ACTIONS = {
+    "눈": ["결막 창백/공막 황달", "동공반사 확인", "안구돌출/눈꺼풀 뒤처짐"],
+    "귀": ["외이도·유양돌기 압통 (이경 제외)"],
+    "코": ["비강 시진", "부비동 압통"],
+    "목": ["경동맥 청진/촉진", "갑상선 촉진(삼키기)", "경부 림프절 촉진", "경정맥 팽대(JVP) 확인"],
+    "오른팔": ["혈압 측정(모형/안정 후)", "요골동맥 맥박"],
+    "왼팔": ["혈압 측정(좌우 비교)", "요골동맥 맥박"],
+    "손": ["손 떨림(자세성)", "손톱·창백 확인", "곤봉지·청색증", "모세혈관 재충만"],
+    "얼굴": ["안면 비대칭/창백 시진"],
+    "입·목안": ["혀·구강점막 탈수 확인", "구강점막·잇몸 시진", "구강점막·인두 시진"],
+    "가슴": ["시·촉·타진", "심음 청진(4대 부위)", "폐음 청진", "흉벽 압통 확인", "피부 시진"],
+    "등": ["CVA 압통(타진)", "등쪽 폐음 청진"],
+    "배": ["시진", "청진", "타진", "타진(이동성 탁음)", "복부 청진(신동맥 잡음)", "촉진", "촉진(RLQ/McBurney)", "촉진(RUQ/Murphy)", "특수 검사(Rovsing/Psoas)"],
+    "항문·직장(DRE)": ["시진(좌측와위)", "괄약근 긴장도 확인", "직장 내 촉진", "장갑 변/혈액 확인"],
+    "오른다리": ["정강이 앞 오목부종 확인", "피부 시진", "족배동맥 촉진"],
+    "왼다리": ["정강이 앞 오목부종 확인", "피부 시진", "족배동맥 촉진"],
+    "발": ["발등 냉감/감각 확인"],
+    "전신(서기)": ["보행·기립 안정성 확인"]
+  };
+
+  let cases = loadCases();
+  let currentCase = cases[0];
+  let currentTab = "hx";
+  let posture = "의자에 앉기";
+  let selectedPart = "가슴";
+  let messages = [];
+  let peRecords = [];
+  let sanitizerCount = 0;
+  let remainingSec = 720;
+  let tabSec = { hx: 0, pe: 0, edu: 0 };
+  let replyTotalSec = 0;
+  let timerRunning = false;
+  let timerInterval = null;
+  let isBusy = false;
+  let ttsEnabled = true;
+  let voices = [];
+  let recognition = null;
+  let isRecording = false;
+
+  const $ = (id) => document.getElementById(id);
+  const caseSelect = $("caseSelect");
+  const guidelineBox = $("guidelineBox");
+  const chatBox = $("chatBox");
+  const userInput = $("userInput");
+  const btnSend = $("btnSend");
+  const btnMic = $("btnMic");
+  const stageStatus = $("stageStatus");
+  const patientSvg = $("patientSvg");
+  const actionOverlay = $("actionOverlay");
+
+  function loadCases() {
+    try {
+      const custom = JSON.parse(localStorage.getItem("cpx_custom_cases") || "[]");
+      return [...DEFAULT_CASES, ...custom];
+    } catch { return [...DEFAULT_CASES]; }
+  }
+  function getDoneSet() {
+    try { return new Set(JSON.parse(localStorage.getItem("cpx_done_ids") || "[]")); }
+    catch { return new Set(); }
+  }
+  function saveDoneSet(set) {
+    localStorage.setItem("cpx_done_ids", JSON.stringify([...set]));
+  }
+  function getApiKey() { return localStorage.getItem("cpx_gemini_key") || ""; }
+  function getModel() { return localStorage.getItem("cpx_gemini_model") || "gemini-2.5-flash"; }
+
+  function updateApiUI() {
+    const key = getApiKey();
+    $("demoBanner").style.display = key ? "none" : "flex";
+    $("btnSettings").className = key ? "icon-btn ok" : "icon-btn warn";
+    $("btnSettings").textContent = key ? "API 연결됨" : "API 키 설정";
+    $("apiStatusText").textContent = key ? getModel() : "데모 모드";
+  }
+
+  function updateProgress() {
+    const done = getDoneSet();
+    const count = cases.filter(c => done.has(c.id)).length;
+    $("progressText").textContent = `연습 완료 ${count} / ${cases.length}`;
+    $("progressBar").style.width = `${Math.round((count / Math.max(1, cases.length)) * 100)}%`;
+    const curDone = done.has(currentCase.id);
+    $("btnMarkDone").textContent = curDone ? "✓ 완료됨" : "완료 표시";
+    $("btnMarkDone").className = curDone ? "icon-btn ok" : "icon-btn";
+  }
+
+  function fmt(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+  function updateClocks() {
+    const mc = $("mainClock");
+    mc.textContent = fmt(remainingSec);
+    mc.classList.toggle("urgent", remainingSec <= 120);
+    $("timeHx").textContent = fmt(tabSec.hx);
+    $("timePe").textContent = fmt(tabSec.pe);
+    $("timeEdu").textContent = fmt(tabSec.edu);
+    $("statSanitizer").textContent = `${sanitizerCount}회`;
+    $("statPosture").textContent = posture;
+    $("statPeCount").textContent = `${peRecords.length}개`;
+    $("statReplySec").textContent = `${Math.round(replyTotalSec)}초`;
+    $("bodyPostureTag").textContent = posture;
+    $("btnTimerToggle").textContent = timerRunning ? "일시정지" : "시작";
+  }
+  function spendTime(sec, addToTab = true) {
+    remainingSec = Math.max(0, remainingSec - sec);
+    if (addToTab) tabSec[currentTab] += sec;
+    updateClocks();
+  }
+  function startTimerIfNeeded() {
+    if (timerRunning) return;
+    timerRunning = true;
+    timerInterval = setInterval(() => {
+      if (remainingSec <= 0) {
+        stopTimer();
+        addSystemMsg("⏰ 12분 종료! [환자교육·채점] 탭에서 AI 피드백을 받아 보세요.");
+        return;
+      }
+      remainingSec--;
+      tabSec[currentTab]++;
+      updateClocks();
+    }, 1000);
+    updateClocks();
+  }
+  function stopTimer() {
+    timerRunning = false;
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    updateClocks();
+  }
+  function showOverlay(title, sec, onDone) {
+    $("overlayTitle").textContent = title;
+    let left = sec;
+    $("overlaySub").textContent = `${left}초`;
+    actionOverlay.classList.add("show");
+    const iv = setInterval(() => {
+      left--;
+      if (left <= 0) {
+        clearInterval(iv);
+        actionOverlay.classList.remove("show");
+        if (onDone) onDone();
+      } else $("overlaySub").textContent = `${left}초`;
+    }, 550);
+  }
+
+  function renderCaseSelect() {
+    const done = getDoneSet();
+    caseSelect.innerHTML = "";
+    const groups = new Map();
+    cases.forEach(c => {
+      const g = c.group || "사용자 추가 증례";
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(c);
+    });
+    groups.forEach((list, gName) => {
+      const og = document.createElement("optgroup");
+      og.label = gName;
+      list.forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = `${done.has(c.id) ? "✓ " : ""}${c.title} (${c.name}, ${c.age}세)`;
+        og.appendChild(opt);
+      });
+      caseSelect.appendChild(og);
+    });
+    caseSelect.value = currentCase.id;
+    updateProgress();
+  }
+
+  function renderGuideline() {
+    const c = currentCase;
+    guidelineBox.innerHTML = `
+      <div class="guideline-head">
+        <span class="guideline-title">수험생 지침</span>
+        <span class="tag ${c.tag || ""}">${c.tagLabel || "추가 증례"}</span>
+      </div>
+      <div class="guideline-grid">
+        <span class="k">환자</span><span>${c.name}, ${c.age}세 ${c.gender === "male" ? "남성" : "여성"}</span>
+        <span class="k">내원 이유</span><span>${c.reason}</span>
+        <span class="k">활력징후</span><span>${c.vitals}</span>
+        <span class="k">핵심 진찰</span><span>${c.peHint || "12분 안에 병력청취, 신체진찰, 환자교육을 하세요."}</span>
+      </div>`;
+    $("hairBack").setAttribute("fill", c.hairColor || "#5e4332");
+    $("hairFront").setAttribute("fill", c.hairColor || "#5e4332");
+    $("shirtPath").setAttribute("fill", c.shirtColor || "#6fb1d6");
+    $("noPeBadge").style.display = c.noPE ? "inline-flex" : "none";
+  }
+
+  function addMsg(role, text) {
+    messages.push({ role, text });
+    const el = document.createElement("div");
+    el.className = `msg ${role}`;
+    if (role === "patient") {
+      el.innerHTML = `<div class="who">${currentCase.name}</div>`;
+      el.appendChild(document.createTextNode(text));
+    } else if (role === "student") {
+      el.innerHTML = `<div class="who">나 (의사)</div>`;
+      el.appendChild(document.createTextNode(text));
+    } else el.textContent = text;
+    chatBox.appendChild(el);
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+  function addSystemMsg(text) { addMsg("system", text); }
+
+  function resetSession() {
+    stopTimer();
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    remainingSec = 720;
+    tabSec = { hx: 0, pe: 0, edu: 0 };
+    replyTotalSec = 0;
+    sanitizerCount = 0;
+    posture = "의자에 앉기";
+    peRecords = [];
+    messages = [];
+    chatBox.innerHTML = "";
+    $("feedbackArea").style.display = "none";
+    $("feedbackArea").textContent = "";
+    $("btnSanitizer").classList.remove("done");
+    $("sanitizerLabel").textContent = "+3초";
+    document.querySelectorAll(".posture-btn").forEach(b => b.classList.toggle("active", b.dataset.posture === posture));
+    renderGuideline();
+    renderBodyParts();
+    renderPeActions();
+    renderPeLog();
+    updateClocks();
+    updateProgress();
+    if (currentCase.id === "handoff") {
+      addSystemMsg("교수님께 급성복통 환자(이서연, 22F)를 SBAR 형식으로 1분 보고해 보세요!");
+      addMsg("patient", "네, 방금 보고 온 급성복통 환자 케이스 간단히 보고해 보세요.");
+    } else {
+      addSystemMsg("진료를 시작해 보세요! 손소독·인사·신원 확인부터 챙기면 좋아요.");
+      addMsg("patient", `안녕하세요 선생님. ${currentCase.name}이고요, 등록번호는 ${currentCase.regNo}이에요.`);
+    }
+  }
+
+  function renderBodyParts() {
+    const examinedSet = new Set(peRecords.map(r => r.part));
+    const fill = (container, list) => {
+      container.innerHTML = "";
+      list.forEach(part => {
+        const b = document.createElement("button");
+        b.className = "part-btn";
+        if (part === selectedPart) b.classList.add("active");
+        if (examinedSet.has(part)) b.classList.add("examined");
+        b.textContent = part;
+        b.onclick = () => { selectedPart = part; renderBodyParts(); renderPeActions(); };
+        container.appendChild(b);
+      });
+    };
+    fill($("leftParts"), BODY_PARTS_LEFT);
+    fill($("rightParts"), BODY_PARTS_RIGHT);
+  }
+  function renderPeActions() {
+    $("selectedPartTitle").textContent = selectedPart;
+    const listEl = $("peActionList");
+    listEl.innerHTML = "";
+    const customActions = Object.keys((currentCase.peFindings || {})[selectedPart] || {});
+    const actions = Array.from(new Set([...customActions, ...(DEFAULT_PART_ACTIONS[selectedPart] || ["시진", "촉진"])]));
+    actions.forEach(act => {
+      const done = peRecords.some(r => r.part === selectedPart && r.action === act);
+      const b = document.createElement("button");
+      b.className = "pe-act-btn" + (done ? " done" : "");
+      b.textContent = done ? `✓ ${act}` : act;
+      b.onclick = () => performExam(selectedPart, act);
+      listEl.appendChild(b);
+    });
+  }
+  function performExam(part, action) {
+    startTimerIfNeeded();
+    const finding = (currentCase.peFindings?.[part]?.[action]) || "특이 소견 없음 (정상).";
+    const cost = action.includes("청진") || action.includes("혈압") || action.includes("촉진") ? 5 : 4;
+    showOverlay(`${part} · ${action}`, 2, () => {
+      spendTime(cost, true);
+      peRecords.push({ part, action, finding, posture, at: fmt(720 - remainingSec) });
+      addSystemMsg(`🩺 [${part} · ${action}] ${finding} (+${cost}초)`);
+      // 진찰 소견에 따른 실시간 환자 리액션
+      const reactInfo = (finding.includes("압통") || finding.includes("반발") || finding.includes("양성(+)") || finding.includes("종괴"))
+        ? { mood: "pain", say: "아앗… 거기 누르니까 좀 아프네요!" }
+        : part.includes("DRE")
+        ? { mood: "worried", say: "으응… 조금 불편하지만 힘 빼고 있을게요." }
+        : { mood: "nod", say: "네, 편하게 진찰해 주세요." };
+      setReaction(reactInfo.mood);
+      addMsg("patient", reactInfo.say);
+      speak(reactInfo.say);
+      renderBodyParts();
+      renderPeActions();
+      renderPeLog();
+    });
+  }
+  function renderPeLog() {
+    const el = $("peLog");
+    if (!peRecords.length) { el.innerHTML = `<div class="hint">아직 수행한 신체진찰이 없어요.</div>`; return; }
+    el.innerHTML = peRecords.map(r => `
+      <div class="pe-log-item">
+        <div><strong>${r.part} · ${r.action}</strong> <span class="t">(${r.posture} · ${r.at})</span></div>
+        <div style="color:#b7d6d2;">${r.finding}</div>
+      </div>`).join("");
+    el.scrollTop = el.scrollHeight;
+  }
+
+  // 감정/표정 리액션 엔진
+  const MOODS = {
+    neutral:   { pill: "🙂 평소", browL: "M70 71 Q77 67 84 71", browR: "M96 71 Q103 67 110 71", eyeR: 3.4, mouth: "M82 105 Q90 107 98 105", sweat: 0, tear: 0, blush: 0.28 },
+    listening: { pill: "👂 경청 중", browL: "M70 69 Q77 65 84 69", browR: "M96 69 Q103 65 110 69", eyeR: 3.7, mouth: "M84 105 Q90 106 96 105", sweat: 0, tear: 0, blush: 0.30 },
+    nod:       { pill: "😌 끄덕임", browL: "M70 70 Q77 66 84 70", browR: "M96 70 Q103 66 110 70", eyeR: 3.2, mouth: "M82 104 Q90 110 98 104", sweat: 0, tear: 0, blush: 0.36 },
+    worried:   { pill: "😟 걱정됨", browL: "M70 73 Q77 68 84 66", browR: "M96 66 Q103 68 110 73", eyeR: 3.3, mouth: "M83 108 Q90 103 97 108", sweat: 0.9, tear: 0, blush: 0.16 },
+    pain:      { pill: "😖 아픔/불편", browL: "M69 66 Q76 70 84 73", browR: "M96 73 Q104 70 111 66", eyeR: 2.0, mouth: "M82 108 Q90 102 98 108", sweat: 0.95, tear: 0, blush: 0.45 },
+    surprised: { pill: "😲 놀람", browL: "M69 64 Q77 59 84 64", browR: "M96 64 Q103 59 111 64", eyeR: 4.6, mouth: "M85 104 Q90 114 95 104", sweat: 0.5, tear: 0, blush: 0.32 },
+    relieved:  { pill: "😊 안도함", browL: "M70 70 Q77 67 84 70", browR: "M96 70 Q103 67 110 70", eyeR: 2.8, mouth: "M80 103 Q90 113 100 103", sweat: 0, tear: 0, blush: 0.45 },
+    sad:       { pill: "😢 슬픔/불안", browL: "M70 74 Q77 70 84 67", browR: "M96 67 Q103 70 110 74", eyeR: 3.0, mouth: "M82 110 Q90 103 98 110", sweat: 0, tear: 0.9, blush: 0.2 }
+  };
+  let liveVoiceMode = false;
+  function setReaction(mood = "neutral") {
+    const m = MOODS[mood] || MOODS.neutral;
+    patientSvg.className = `patient-svg${patientSvg.classList.contains("talking") ? " talking" : ""} mood-${mood}`;
+    $("reactionPill").textContent = m.pill;
+    $("browL").setAttribute("d", m.browL);
+    $("browR").setAttribute("d", m.browR);
+    $("eyeL").setAttribute("r", m.eyeR);
+    $("eyeR").setAttribute("r", m.eyeR);
+    $("patientMouth").setAttribute("d", m.mouth);
+    $("sweatDrop").setAttribute("opacity", m.sweat);
+    $("tearDrop").setAttribute("opacity", m.tear);
+    $("blushL").setAttribute("opacity", m.blush);
+    $("blushR").setAttribute("opacity", m.blush);
+  }
+  function inferMoodFromText(txt) {
+    if (/아프|통증|찌르|조이|뻐근|아앗|아야/.test(txt)) return "pain";
+    if (/암이|놀라|헉|진짜요|설마|깜짝/.test(txt)) return "surprised";
+    if (/눈물|무섭|잘못 살|얼마나 살|우울|슬프/.test(txt)) return "sad";
+    if (/걱정|불안|두렵|어떡하|힘들|불편|차가/.test(txt)) return "worried";
+    if (/다행|안심|감사|고맙|알겠습니다|좋아요/.test(txt)) return "relieved";
+    return "nod";
+  }
+
+  // TTS & STT (실시간 연속 대화 포함)
+  function loadVoices() {
+    if (!window.speechSynthesis) return;
+    const all = speechSynthesis.getVoices();
+    const ko = all.filter(v => v.lang.startsWith("ko"));
+    voices = ko.length ? ko : all;
+    const sel = $("voiceSelect");
+    sel.innerHTML = "";
+    voices.forEach((v, i) => {
+      const opt = document.createElement("option");
+      opt.value = i;
+      opt.textContent = v.name.replace(/Google\s*/i, "").slice(0, 24);
+      sel.appendChild(opt);
+    });
+  }
+  if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  function speak(text) {
+    if (!ttsEnabled || !window.speechSynthesis) {
+      if (liveVoiceMode && currentTab === "hx" && !isRecording) setTimeout(startMicOnce, 350);
+      return;
+    }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ko-KR";
+    u.rate = parseFloat($("rateSelect").value || "1.0");
+    const v = voices[parseInt($("voiceSelect").value || "0", 10)];
+    if (v) u.voice = v;
+    u.onstart = () => {
+      patientSvg.classList.add("talking");
+      stageStatus.textContent = "말하는 중...";
+      stageStatus.className = "stage-status speaking";
+    };
+    u.onend = u.onerror = () => {
+      patientSvg.classList.remove("talking");
+      stageStatus.textContent = "대기 중";
+      stageStatus.className = "stage-status";
+      if (liveVoiceMode && currentTab === "hx" && !isBusy && !isRecording) {
+        setTimeout(startMicOnce, 300);
+      }
+    };
+    speechSynthesis.speak(u);
+  }
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let lastTranscript = "";
+  if (SpeechRec) {
+    recognition = new SpeechRec();
+    recognition.lang = "ko-KR";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onresult = (e) => {
+      let str = "";
+      for (let i = 0; i < e.results.length; i++) str += e.results[i][0].transcript;
+      lastTranscript = str.trim();
+      userInput.value = str;
+      setReaction("listening");
+    };
+    recognition.onend = () => {
+      isRecording = false;
+      btnMic.classList.remove("recording");
+      btnMic.textContent = "🎤";
+      stageStatus.textContent = "대기 중";
+      stageStatus.className = "stage-status";
+      if (lastTranscript && !isBusy) {
+        const sendTxt = lastTranscript;
+        lastTranscript = "";
+        sendMessage(sendTxt);
+      } else {
+        lastTranscript = "";
+        if (liveVoiceMode && currentTab === "hx" && !isBusy) setTimeout(startMicOnce, 600);
+      }
+    };
+    recognition.onerror = () => {
+      isRecording = false;
+      btnMic.classList.remove("recording");
+      btnMic.textContent = "🎤";
+      stageStatus.className = "stage-status";
+      stageStatus.textContent = "대기 중";
+    };
+  }
+  function startMicOnce() {
+    if (!recognition || isRecording || isBusy) return;
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    startTimerIfNeeded();
+    lastTranscript = "";
+    isRecording = true;
+    btnMic.classList.add("recording");
+    btnMic.textContent = "⏹";
+    stageStatus.textContent = "듣는 중...";
+    stageStatus.className = "stage-status listening";
+    setReaction("listening");
+    try { recognition.start(); } catch {}
+  }
+  function toggleMic() {
+    if (!recognition) { addSystemMsg("음성 입력은 Chrome/Edge 브라우저에서 지원돼요."); return; }
+    if (isRecording) {
+      recognition.stop();
+    } else {
+      startMicOnce();
+    }
+  }
+  $("btnLiveMode").onclick = () => {
+    liveVoiceMode = !liveVoiceMode;
+    $("btnLiveMode").classList.toggle("active", liveVoiceMode);
+    $("btnLiveMode").textContent = liveVoiceMode ? "🔴 실시간 대화 켜짐" : "🎙️ 실시간 대화 꺼짐";
+    if (liveVoiceMode) {
+      addSystemMsg("🎙️ 실시간 대화 시작! 말하면 자동으로 보내고, 환자 대답 끝나면 다시 마이크가 켜져요.");
+      startMicOnce();
+    } else {
+      if (isRecording && recognition) recognition.stop();
+      addSystemMsg("실시간 대화 모드를 껐어요.");
+    }
+  };
+
+  async function callGemini(systemPrompt, contents, temperature = 0.7) {
+    const key = getApiKey();
+    const model = getModel();
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        generationConfig: { temperature }
+      })
+    });
+    if (!res.ok) throw new Error(`API 오류 (${res.status}): ${(await res.text()).slice(0, 140)}`);
+    const data = await res.json();
+    return (data?.candidates?.[0]?.content?.parts?.map(p => p.text).join("") || "").trim();
+  }
+
+  async function sendMessage(overrideText) {
+    const text = (overrideText !== undefined ? overrideText : userInput.value).trim();
+    if (!text || isBusy) return;
+    startTimerIfNeeded();
+    if (overrideText === undefined) userInput.value = "";
+    else userInput.value = "";
+    addMsg("student", text);
+    isBusy = true;
+    btnSend.disabled = true;
+    stageStatus.textContent = "환자 생각 중...";
+    stageStatus.className = "stage-status";
+    setReaction("nod");
+    const t0 = performance.now();
+    try {
+      let rawReply = "";
+      if (!getApiKey()) {
+        await new Promise(r => setTimeout(r, 320));
+        rawReply = `[감정: ${inferMoodFromText(text)}] (데모 모드) "${text}"라고 말씀하셨군요! 우상단 [API 키 설정]에 Gemini 키를 입력하면 실제 AI 환자가 질문에 맞춰 표정·몸짓·대답으로 실시간 반응해요.`;
+      } else {
+        const contents = messages
+          .filter(m => m.role === "student" || m.role === "patient")
+          .slice(-26)
+          .map(m => ({ role: m.role === "student" ? "user" : "model", parts: [{ text: m.text }] }));
+        const sysWithEmotion = currentCase.secret + `\n\n[리액션 태그 필수]\n매 답변의 맨 첫 머리에 현재 감정/리액션을 반드시 아래 중 하나로 적고 한 칸 띄운 뒤 대사를 쓰세요.\n형식: [감정: neutral] 또는 worried, pain, surprised, relieved, sad, nod\n예: [감정: worried] 아직 20대인데 평생 약 먹어야 할까요?`;
+        rawReply = await callGemini(sysWithEmotion, contents, 0.72);
+      }
+      const m = rawReply.match(/^\[감정:\s*(neutral|worried|pain|surprised|relieved|sad|nod)\]\s*/i);
+      const mood = m ? m[1].toLowerCase() : inferMoodFromText(rawReply);
+      const cleanReply = rawReply.replace(/^\[감정:[^\]]*\]\s*/i, "").trim();
+      replyTotalSec += Math.max(1, (performance.now() - t0) / 1000);
+      setReaction(mood);
+      addMsg("patient", cleanReply);
+      updateClocks();
+      speak(cleanReply);
+    } catch (e) {
+      addSystemMsg(`⚠️ ${e.message}`);
+    } finally {
+      isBusy = false;
+      btnSend.disabled = false;
+      if (!patientSvg.classList.contains("talking")) stageStatus.textContent = "대기 중";
+    }
+  }
+
+  async function evaluateSession() {
+    stopTimer();
+    const out = $("feedbackArea");
+    out.style.display = "block";
+    if (!getApiKey()) {
+      out.textContent = `데모 모드에서는 AI 채점을 사용할 수 없어요.\n[API 키 설정]에 Gemini 키를 입력하고 다시 눌러 주세요!\n\n손소독 ${sanitizerCount}회 · 신체진찰 ${peRecords.length}개 · 병력 ${fmt(tabSec.hx)} / 진찰 ${fmt(tabSec.pe)} / 교육 ${fmt(tabSec.edu)}`;
+      return;
+    }
+    $("btnEvaluate").disabled = true;
+    out.textContent = "AI 채점관이 꼼꼼히 채점하고 있어요...";
+    const transcript = messages.filter(m => m.role !== "system").map(m => `${m.role === "student" ? "학생" : "상대"}: ${m.text}`).join("\n");
+    const peSummary = peRecords.map(r => `- ${r.part}/${r.action} (${r.posture}): ${r.finding}`).join("\n") || "(수행 안 함)";
+    const checklist = (currentCase.checklist || []).map((x, i) => `${i + 1}. ${x}`).join("\n");
+    const prompt = `한국 의과대학 12/21 진료역량평가(CPX) 채점 교수님으로서 평가해 주세요.\n[증례] ${currentCase.title} (${currentCase.name}, ${currentCase.age}세)\n[체크리스트]\n${checklist}\n[손소독] ${sanitizerCount}회 | 병력 ${fmt(tabSec.hx)} / 진찰 ${fmt(tabSec.pe)} / 교육 ${fmt(tabSec.edu)}\n[대화]\n${transcript}\n[신체진찰]\n${peSummary}\n\n형식: 1) 총평·예상점수(100점) 2) 잘한 점 3) 놓친 핵심 질문/진찰 4) 바로 써먹을 환자교육/1분 보고 모범 멘트 2줄`;
+    try {
+      out.textContent = await callGemini("친절하고 정확한 한국 의대 CPX 채점관입니다.", [{ role: "user", parts: [{ text: prompt }] }], 0.35);
+      const done = getDoneSet(); done.add(currentCase.id); saveDoneSet(done); renderCaseSelect();
+    } catch (e) { out.textContent = `채점 오류: ${e.message}`; }
+    finally { $("btnEvaluate").disabled = false; }
+  }
+
+  // Events
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.onclick = () => {
+      currentTab = btn.dataset.tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === `panel-${currentTab}`));
+    };
+  });
+  $("btnTimerToggle").onclick = () => timerRunning ? stopTimer() : startTimerIfNeeded();
+  $("btnReset").onclick = resetSession;
+  $("btnMarkDone").onclick = () => {
+    const done = getDoneSet();
+    if (done.has(currentCase.id)) done.delete(currentCase.id); else done.add(currentCase.id);
+    saveDoneSet(done);
+    renderCaseSelect();
+  };
+  caseSelect.onchange = () => {
+    const found = cases.find(c => c.id === caseSelect.value);
+    if (found) { currentCase = found; resetSession(); }
+  };
+  $("btnSanitizer").onclick = () => {
+    startTimerIfNeeded();
+    showOverlay("🧴 손소독 중...", 2, () => {
+      sanitizerCount++; spendTime(3, true);
+      $("btnSanitizer").classList.add("done");
+      $("sanitizerLabel").textContent = `${sanitizerCount}회 완료`;
+      addSystemMsg(`🧴 손소독 완료 (+3초 · 총 ${sanitizerCount}회)`);
+    });
+  };
+  document.querySelectorAll(".posture-btn").forEach(btn => {
+    btn.onclick = () => {
+      const next = btn.dataset.posture;
+      if (next === posture) return;
+      startTimerIfNeeded();
+      showOverlay(`${next} 중...`, 2, () => {
+        posture = next; spendTime(3, true);
+        document.querySelectorAll(".posture-btn").forEach(b => b.classList.toggle("active", b === btn));
+        addSystemMsg(`🪑 자세 변경: ${posture} (+3초)`);
+        updateClocks();
+      });
+    };
+  });
+  $("btnVital").onclick = () => {
+    startTimerIfNeeded();
+    addSystemMsg(`❤️ V/S 확인: ${currentCase.vitals}`);
+    peRecords.push({ part: "활력징후", action: "V/S 확인", finding: currentCase.vitals, posture, at: fmt(720 - remainingSec) });
+    renderPeLog(); updateClocks();
+  };
+  $("btnSend").onclick = () => sendMessage();
+  $("btnMic").onclick = toggleMic;
+  userInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      if (!userInput.value.trim()) toggleMic(); else sendMessage();
+    }
+  });
+  $("btnTtsToggle").onclick = () => {
+    ttsEnabled = !ttsEnabled;
+    if (!ttsEnabled && window.speechSynthesis) speechSynthesis.cancel();
+    $("btnTtsToggle").classList.toggle("active", ttsEnabled);
+    $("btnTtsToggle").textContent = ttsEnabled ? "🔊 소리 켜짐" : "🔇 소리 꺼짐";
+  };
+  $("btnTestVoice").onclick = () => speak(`안녕하세요, ${currentCase.name}입니다. 목소리 테스트예요.`);
+  $("btnSendEdu").onclick = () => {
+    const t = $("eduInput").value.trim();
+    if (!t) return;
+    $("eduInput").value = "";
+    sendMessage(t);
+    document.querySelector('.tab-btn[data-tab="hx"]').click();
+  };
+  $("btnEvaluate").onclick = evaluateSession;
+
+  $("btnTips").onclick = () => $("tipsModal").classList.add("show");
+  $("btnCloseTips").onclick = () => $("tipsModal").classList.remove("show");
+
+  const openSettings = () => { $("apiKeyInput").value = getApiKey(); $("modelInput").value = getModel(); $("settingsModal").classList.add("show"); };
+  $("btnSettings").onclick = openSettings;
+  $("btnOpenSettingsBanner").onclick = openSettings;
+  $("btnCloseSettings").onclick = () => $("settingsModal").classList.remove("show");
+  $("btnSaveSettings").onclick = () => {
+    const k = $("apiKeyInput").value.trim();
+    if (k) localStorage.setItem("cpx_gemini_key", k);
+    localStorage.setItem("cpx_gemini_model", $("modelInput").value);
+    updateApiUI();
+    $("settingsModal").classList.remove("show");
+    addSystemMsg(k ? "✅ Gemini API 키 저장 완료! 이제 실전처럼 연습해 보세요." : "데모 모드로 유지돼요.");
+  };
+  $("btnClearKey").onclick = () => { localStorage.removeItem("cpx_gemini_key"); $("apiKeyInput").value = ""; updateApiUI(); };
+
+  $("btnAddCase").onclick = () => $("caseModal").classList.add("show");
+  $("btnCloseCase").onclick = () => $("caseModal").classList.remove("show");
+  $("btnSaveCase").onclick = () => {
+    const title = $("ncTitle").value.trim();
+    const pStr = $("ncPatient").value.trim();
+    if (!title || !pStr) return;
+    const nameMatch = pStr.split(",")[0].trim();
+    const ageMatch = parseInt((pStr.match(/\d+/) || ["30"])[0], 10);
+    const isMale = pStr.includes("남");
+    const nc = {
+      id: "custom_" + Date.now(), group: "사용자 추가 증례", tag: "", tagLabel: "추가",
+      title, name: nameMatch || "홍길동", age: ageMatch, gender: isMale ? "male" : "female",
+      regNo: String(Math.floor(1000000 + Math.random() * 8999999)),
+      hairColor: isMale ? "#2f2a27" : "#5e4332", shirtColor: "#6ca6a2",
+      reason: $("ncReason").value.trim() || `${title} 때문에 왔습니다.`,
+      vitals: $("ncVitals").value.trim() || "혈압 120/80, 맥박 76, 호흡 16, 체온 36.6°C",
+      peHint: "12분 안에 병력청취, 신체진찰, 환자교육을 하세요.",
+      secret: `표준화 환자 ${pStr}.\n${$("ncSecret").value.trim() || "자유롭게 증상을 설명하세요."}\n한 번에 1~2문장.`,
+      peFindings: {},
+      checklist: ["신원 확인 및 라포", "OPQRST", "과거력/약물력/가족력", "신체진찰", "환자교육"]
+    };
+    const custom = JSON.parse(localStorage.getItem("cpx_custom_cases") || "[]");
+    custom.push(nc);
+    localStorage.setItem("cpx_custom_cases", JSON.stringify(custom));
+    cases = loadCases();
+    currentCase = nc;
+    renderCaseSelect();
+    resetSession();
+    $("caseModal").classList.remove("show");
+  };
+
+  updateApiUI();
+  renderCaseSelect();
+  resetSession();
+})();
+</script>
+</body>
+</html>

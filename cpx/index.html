@@ -425,9 +425,9 @@
       <button class="toggle-btn active" id="btnTtsToggle">🔊 소리 켜짐</button>
       <select id="voiceSelect" title="환자 목소리"></select>
       <select id="rateSelect" title="말 속도">
-        <option value="0.88">느리게</option>
-        <option value="1.0" selected>보통</option>
-        <option value="1.15">빠르게</option>
+        <option value="0.92">느리게</option>
+        <option value="1.08" selected>보통(빠름)</option>
+        <option value="1.2">아주 빠르게</option>
       </select>
       <button class="toggle-btn" id="btnTestVoice">들어보기</button>
       <audio id="patientAudio" playsinline preload="auto" style="display:none"></audio>
@@ -1697,16 +1697,56 @@
   let lastTranscript = "";
   let committedTranscript = "";
   let silenceTimer = null;
+  let prefetchTimer = null;
+  let prefetched = null; // { text, rawReply, mood, cleanReply, ttsPromise }
   let manualStopRequested = false;
   let micAutoWarned = false;
-  const SILENCE_SEND_MS = 1000; // 1초 침묵 후 자동 전송
+  const SILENCE_SEND_MS = 700; // 말 끝나고 0.7초 침묵 후 즉시 전송!
 
   function clearSilenceTimer() {
     if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
   }
+  function clearPrefetch() {
+    if (prefetchTimer) { clearTimeout(prefetchTimer); prefetchTimer = null; }
+  }
+  function buildPatientSysPrompt() {
+    return currentCase.secret + `\n\n[말하기 길이·속도 규칙 - 필수]\n실제 CPX 모의환자처럼 **짧고 자연스럽게 1~2문장(공백 포함 45자 이내 권장)**으로만 핵심만 바로 대답하세요. 장황한 설명 금지.\n\n[리액션 태그 필수]\n매 답변의 맨 첫 머리에 현재 감정/리액션을 반드시 아래 중 하나로 적고 한 칸 띄운 뒤 대사를 쓰세요.\n형식: [감정: neutral] 또는 worried, pain, surprised, relieved, sad, nod\n예: [감정: worried] 아직 20대인데 평생 약 먹어야 할까요?`;
+  }
+  function startPrefetch(draft) {
+    const cleanDraft = (draft || "").trim();
+    if (!getApiKey() || cleanDraft.length < 6 || isBusy) return;
+    if (prefetched && prefetched.text === cleanDraft) return;
+    const entry = { text: cleanDraft, promise: null };
+    prefetched = entry;
+    const contents = messages
+      .filter(m => m.role === "student" || m.role === "patient")
+      .slice(-20)
+      .map(m => ({ role: m.role === "student" ? "user" : "model", parts: [{ text: m.text }] }));
+    contents.push({ role: "user", parts: [{ text: cleanDraft }] });
+    entry.promise = (async () => {
+      const rawReply = await callGemini(buildPatientSysPrompt(), contents, 0.7, 120);
+      const m = rawReply.match(/^\[감정:\s*(neutral|worried|pain|surprised|relieved|sad|nod)\]\s*/i);
+      const mood = m ? m[1].toLowerCase() : inferMoodFromText(rawReply);
+      const cleanReply = rawReply.replace(/^\[감정:[^\]]*\]\s*/i, "").trim();
+      // 대답 텍스트가 나오자마자 같은 턴에서 음성 WAV도 미리 받아 둠!
+      const selVal = $("voiceSelect") ? $("voiceSelect").value : "auto";
+      if (ttsEnabled && selVal !== "browser" && cleanReply) {
+        fetchGeminiTtsData(cleanReply, pickGeminiVoice()).catch(() => {});
+      }
+      return { rawReply, mood, cleanReply };
+    })().catch(() => null);
+  }
   function scheduleSilenceSend() {
     clearSilenceTimer();
-    if (!lastTranscript.trim()) return;
+    clearPrefetch();
+    const curTxt = lastTranscript.trim();
+    if (!curTxt) return;
+    // 말하는 도중 잠깐 멈춘 0.25초 시점에 뒤에서 답변+음성 미리 생성 시작!
+    prefetchTimer = setTimeout(() => {
+      if (isRecording && lastTranscript.trim() === curTxt) {
+        startPrefetch(curTxt);
+      }
+    }, 250);
     silenceTimer = setTimeout(() => {
       if (!isRecording) return;
       manualStopRequested = true;
@@ -1726,7 +1766,7 @@
       lastTranscript = merged.trim();
       userInput.value = lastTranscript;
       setReaction("listening");
-      stageStatus.textContent = "듣는 중... (1초 뒤 전송)";
+      stageStatus.textContent = "듣는 중... (0.7초 뒤 즉시 전송)";
       stageStatus.className = "stage-status listening";
       scheduleSilenceSend();
     };
@@ -1834,17 +1874,19 @@
     }
   };
 
-  async function callGemini(systemPrompt, contents, temperature = 0.7) {
+  async function callGemini(systemPrompt, contents, temperature = 0.7, maxOutputTokens = 0) {
     const key = getApiKey();
     const model = getModel();
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    const genCfg = { temperature };
+    if (maxOutputTokens > 0) genCfg.maxOutputTokens = maxOutputTokens;
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents,
-        generationConfig: { temperature }
+        generationConfig: genCfg
       })
     });
     if (!res.ok) throw new Error(`API 오류 (${res.status}): ${(await res.text()).slice(0, 140)}`);
@@ -1854,34 +1896,46 @@
 
   async function sendMessage(overrideText) {
     unlockTTS();
+    clearPrefetch();
     const text = (overrideText !== undefined ? overrideText : userInput.value).trim();
     if (!text || isBusy) return;
     startTimerIfNeeded();
-    if (overrideText === undefined) userInput.value = "";
-    else userInput.value = "";
+    userInput.value = "";
     addMsg("student", text);
     isBusy = true;
     btnSend.disabled = true;
-    stageStatus.textContent = "환자 생각 중...";
+    stageStatus.textContent = "답변 중...";
     stageStatus.className = "stage-status";
     setReaction("nod");
     const t0 = performance.now();
     try {
-      let rawReply = "";
+      let mood = "nod";
+      let cleanReply = "";
       if (!getApiKey()) {
-        await new Promise(r => setTimeout(r, 320));
-        rawReply = `[감정: ${inferMoodFromText(text)}] (데모 모드) "${text}"라고 말씀하셨군요! 우상단 [API 키 설정]에 Gemini 키를 입력하면 실제 AI 환자가 질문에 맞춰 표정·몸짓·대답으로 실시간 반응해요.`;
+        await new Promise(r => setTimeout(r, 200));
+        mood = inferMoodFromText(text);
+        cleanReply = `(데모 모드) "${text}"라고 말씀하셨군요! 우상단 [API 키 설정]에 Gemini 키를 입력하면 실제 AI 환자가 질문에 맞춰 바로 반응해요.`;
       } else {
-        const contents = messages
-          .filter(m => m.role === "student" || m.role === "patient")
-          .slice(-26)
-          .map(m => ({ role: m.role === "student" ? "user" : "model", parts: [{ text: m.text }] }));
-        const sysWithEmotion = currentCase.secret + `\n\n[리액션 태그 필수]\n매 답변의 맨 첫 머리에 현재 감정/리액션을 반드시 아래 중 하나로 적고 한 칸 띄운 뒤 대사를 쓰세요.\n형식: [감정: neutral] 또는 worried, pain, surprised, relieved, sad, nod\n예: [감정: worried] 아직 20대인데 평생 약 먹어야 할까요?`;
-        rawReply = await callGemini(sysWithEmotion, contents, 0.72);
+        // 말하던 중 미리 생각해 둔 답변(프리페치)이 정확히 일치하면 0초 만에 즉시 사용!
+        let hit = null;
+        if (prefetched && prefetched.text === text && prefetched.promise) {
+          hit = await prefetched.promise;
+        }
+        prefetched = null;
+        if (hit && hit.cleanReply) {
+          mood = hit.mood;
+          cleanReply = hit.cleanReply;
+        } else {
+          const contents = messages
+            .filter(m => m.role === "student" || m.role === "patient")
+            .slice(-20)
+            .map(m => ({ role: m.role === "student" ? "user" : "model", parts: [{ text: m.text }] }));
+          const rawReply = await callGemini(buildPatientSysPrompt(), contents, 0.7, 120);
+          const m = rawReply.match(/^\[감정:\s*(neutral|worried|pain|surprised|relieved|sad|nod)\]\s*/i);
+          mood = m ? m[1].toLowerCase() : inferMoodFromText(rawReply);
+          cleanReply = rawReply.replace(/^\[감정:[^\]]*\]\s*/i, "").trim();
+        }
       }
-      const m = rawReply.match(/^\[감정:\s*(neutral|worried|pain|surprised|relieved|sad|nod)\]\s*/i);
-      const mood = m ? m[1].toLowerCase() : inferMoodFromText(rawReply);
-      const cleanReply = rawReply.replace(/^\[감정:[^\]]*\]\s*/i, "").trim();
       replyTotalSec += Math.max(1, (performance.now() - t0) / 1000);
       setReaction(mood);
       addMsg("patient", cleanReply);

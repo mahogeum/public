@@ -1354,7 +1354,23 @@
     return "nod";
   }
 
-  // TTS & STT (실시간 연속 대화 포함)
+  // TTS & STT (iPad/iOS Safari 호환 + 실시간 연속 대화 포함)
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let ttsUnlocked = false;
+  let ttsFallbackTimer = null;
+
+  function unlockTTS() {
+    if (!window.speechSynthesis || ttsUnlocked) return;
+    try {
+      const dummy = new SpeechSynthesisUtterance(" ");
+      dummy.volume = 0;
+      dummy.rate = 10;
+      speechSynthesis.speak(dummy);
+      if (speechSynthesis.resume) speechSynthesis.resume();
+      ttsUnlocked = true;
+    } catch {}
+  }
+
   function loadVoices() {
     if (!window.speechSynthesis) return;
     const all = speechSynthesis.getVoices();
@@ -1370,34 +1386,62 @@
     });
   }
   if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+
+  function finishSpeaking() {
+    if (ttsFallbackTimer) { clearTimeout(ttsFallbackTimer); ttsFallbackTimer = null; }
+    patientSvg.classList.remove("talking");
+    stageStatus.textContent = "대기 중";
+    stageStatus.className = "stage-status";
+    if (liveVoiceMode && currentTab === "hx" && !isBusy && !isRecording) {
+      setTimeout(startMicOnce, 350);
+    }
+  }
+
   function speak(text) {
+    if (ttsFallbackTimer) { clearTimeout(ttsFallbackTimer); ttsFallbackTimer = null; }
     if (!ttsEnabled || !window.speechSynthesis) {
       if (liveVoiceMode && currentTab === "hx" && !isRecording) setTimeout(startMicOnce, 350);
       return;
     }
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "ko-KR";
-    u.rate = parseFloat($("rateSelect").value || "1.0");
-    const v = voices[parseInt($("voiceSelect").value || "0", 10)];
-    if (v) u.voice = v;
-    u.onstart = () => {
-      patientSvg.classList.add("talking");
-      stageStatus.textContent = "말하는 중...";
-      stageStatus.className = "stage-status speaking";
+    const clean = (text || "").trim();
+    if (!clean) { finishSpeaking(); return; }
+    let finished = false;
+    const doneOnce = () => {
+      if (finished) return;
+      finished = true;
+      finishSpeaking();
     };
-    u.onend = u.onerror = () => {
-      patientSvg.classList.remove("talking");
-      stageStatus.textContent = "대기 중";
-      stageStatus.className = "stage-status";
-      if (liveVoiceMode && currentTab === "hx" && !isBusy && !isRecording) {
-        setTimeout(startMicOnce, 300);
+    try {
+      speechSynthesis.cancel();
+    } catch {}
+    setTimeout(() => {
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = "ko-KR";
+      const rateVal = parseFloat($("rateSelect").value || "1.0");
+      u.rate = isNaN(rateVal) ? 1.0 : rateVal;
+      const v = voices[parseInt($("voiceSelect").value || "0", 10)];
+      if (v) u.voice = v;
+      u.onstart = () => {
+        patientSvg.classList.add("talking");
+        stageStatus.textContent = "말하는 중...";
+        stageStatus.className = "stage-status speaking";
+      };
+      u.onend = doneOnce;
+      u.onerror = doneOnce;
+      // iOS/iPadOS에서 onend가 누락되거나 무음으로 씹힐 때 다음 턴이 멈추지 않도록 안전 타임아웃
+      const maxMs = Math.min(20000, Math.max(3500, Math.round((clean.length * 240) / u.rate)));
+      ttsFallbackTimer = setTimeout(doneOnce, maxMs);
+      try {
+        if (speechSynthesis.resume) speechSynthesis.resume();
+        speechSynthesis.speak(u);
+      } catch {
+        doneOnce();
       }
-    };
-    speechSynthesis.speak(u);
+    }, 60);
   }
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let lastTranscript = "";
+  let micAutoWarned = false;
   if (SpeechRec) {
     recognition = new SpeechRec();
     recognition.lang = "ko-KR";
@@ -1425,17 +1469,22 @@
         if (liveVoiceMode && currentTab === "hx" && !isBusy) setTimeout(startMicOnce, 600);
       }
     };
-    recognition.onerror = () => {
+    recognition.onerror = (ev) => {
       isRecording = false;
       btnMic.classList.remove("recording");
       btnMic.textContent = "🎤";
       stageStatus.className = "stage-status";
       stageStatus.textContent = "대기 중";
+      const err = ev && ev.error ? ev.error : "";
+      if ((err === "not-allowed" || err === "service-not-allowed") && !micAutoWarned) {
+        micAutoWarned = true;
+        addSystemMsg("마이크 자동 실행이 브라우저에서 차단됐어요. 🎤 버튼을 직접 눌러 말씀해 주세요!");
+      }
     };
   }
   function startMicOnce() {
     if (!recognition || isRecording || isBusy) return;
-    if (window.speechSynthesis) speechSynthesis.cancel();
+    if (window.speechSynthesis) { try { speechSynthesis.cancel(); } catch {} }
     startTimerIfNeeded();
     lastTranscript = "";
     isRecording = true;
@@ -1444,10 +1493,23 @@
     stageStatus.textContent = "듣는 중...";
     stageStatus.className = "stage-status listening";
     setReaction("listening");
-    try { recognition.start(); } catch {}
+    try {
+      recognition.start();
+    } catch {
+      isRecording = false;
+      btnMic.classList.remove("recording");
+      btnMic.textContent = "🎤";
+      stageStatus.textContent = "🎤 탭해서 말하기";
+      stageStatus.className = "stage-status";
+      if (isIOS && !micAutoWarned) {
+        micAutoWarned = true;
+        addSystemMsg("아이패드 정책상 자동 마이크가 막힐 수 있어요. 화면 아래 🎤 버튼을 한 번 눌러 이어서 말씀해 주세요!");
+      }
+    }
   }
   function toggleMic() {
-    if (!recognition) { addSystemMsg("음성 입력은 Chrome/Edge 브라우저에서 지원돼요."); return; }
+    unlockTTS();
+    if (!recognition) { addSystemMsg("음성 입력은 Chrome/Edge 또는 최신 Safari에서 지원돼요."); return; }
     if (isRecording) {
       recognition.stop();
     } else {
@@ -1455,11 +1517,14 @@
     }
   }
   $("btnLiveMode").onclick = () => {
+    unlockTTS();
     liveVoiceMode = !liveVoiceMode;
     $("btnLiveMode").classList.toggle("active", liveVoiceMode);
     $("btnLiveMode").textContent = liveVoiceMode ? "🔴 실시간 대화 켜짐" : "🎙️ 실시간 대화 꺼짐";
     if (liveVoiceMode) {
-      addSystemMsg("🎙️ 실시간 대화 시작! 말하면 자동으로 보내고, 환자 대답 끝나면 다시 마이크가 켜져요.");
+      addSystemMsg(isIOS
+        ? "🎙️ 실시간 대화 시작! (아이패드 무음 모드 해제 확인! 자동 마이크가 막히면 🎤 버튼만 탭해 주세요.)"
+        : "🎙️ 실시간 대화 시작! 말하면 자동으로 보내고, 환자 대답 끝나면 다시 마이크가 켜져요.");
       startMicOnce();
     } else {
       if (isRecording && recognition) recognition.stop();
@@ -1486,6 +1551,7 @@
   }
 
   async function sendMessage(overrideText) {
+    unlockTTS();
     const text = (overrideText !== undefined ? overrideText : userInput.value).trim();
     if (!text || isBusy) return;
     startTimerIfNeeded();

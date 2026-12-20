@@ -1760,13 +1760,7 @@
     clearPrefetch();
     const curTxt = lastTranscript.trim();
     if (!curTxt) return;
-    // 말 잠깐 멈춘 0.35초 시점에 뒤에서 답변 텍스트만 미리 생성 (버튼 누르는 순간 즉시 대답!)
-    prefetchTimer = setTimeout(() => {
-      if (isRecording && lastTranscript.trim() === curTxt) {
-        startPrefetch(curTxt);
-      }
-    }, 350);
-    // 0(기본값) = 절대 중간에 끊지 않고 사용자가 ⏹ 또는 Enter 누를 때만 전송!
+    // 429 무료 한도 절약: 말할 때 API 미리 호출(프리페치)하지 않고, 전송 시 딱 1번만 호출!
     const ms = getSilenceMs();
     if (ms <= 0) return;
     silenceTimer = setTimeout(() => {
@@ -1905,24 +1899,47 @@
     }
   };
 
+  const textCooldownUntil = {};
+  const TEXT_FALLBACK_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-3-flash-preview"
+  ];
+
   async function callGemini(systemPrompt, contents, temperature = 0.7, maxOutputTokens = 0) {
     const key = getApiKey();
-    const model = getModel();
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    const primary = getModel();
+    const chain = [primary, ...TEXT_FALLBACK_MODELS.filter(m => m !== primary)];
     const genCfg = { temperature };
     if (maxOutputTokens > 0) genCfg.maxOutputTokens = maxOutputTokens;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        generationConfig: genCfg
-      })
+    const bodyStr = JSON.stringify({
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents,
+      generationConfig: genCfg
     });
-    if (!res.ok) throw new Error(`API 오류 (${res.status}): ${(await res.text()).slice(0, 140)}`);
-    const data = await res.json();
-    return (data?.candidates?.[0]?.content?.parts?.map(p => p.text).join("") || "").trim();
+    const now = Date.now();
+    let lastErr = null;
+    for (const model of chain) {
+      if (textCooldownUntil[model] && now < textCooldownUntil[model]) continue;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: bodyStr
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return (data?.candidates?.[0]?.content?.parts?.map(p => p.text).join("") || "").trim();
+      }
+      const errTxt = (await res.text().catch(() => "")).slice(0, 140);
+      lastErr = new Error(`API 오류 (${res.status}): ${errTxt}`);
+      if (res.status === 429 || res.status === 503) {
+        textCooldownUntil[model] = Date.now() + 60000;
+        continue;
+      }
+      throw lastErr;
+    }
+    throw lastErr || new Error("사용 가능한 무료 Gemini 모델이 모두 잠시 한도 초과예요. 1분 뒤 다시 시도해 주세요!");
   }
 
   async function sendMessage(overrideText) {

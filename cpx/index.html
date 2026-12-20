@@ -1789,6 +1789,7 @@
     recognition.interimResults = true;
     recognition.continuous = true;
     recognition.onresult = (e) => {
+      if (!isRecording || isBusy) return;
       let cur = "";
       for (let i = 0; i < e.results.length; i++) cur += e.results[i][0].transcript;
       const merged = (committedTranscript ? committedTranscript + " " : "") + cur.trim();
@@ -1927,10 +1928,20 @@
   async function sendMessage(overrideText) {
     unlockTTS();
     clearPrefetch();
+    clearSilenceTimer();
     const text = (overrideText !== undefined ? overrideText : userInput.value).trim();
     if (!text || isBusy) return;
     startTimerIfNeeded();
     userInput.value = "";
+    lastTranscript = "";
+    committedTranscript = "";
+    if (isRecording && recognition) {
+      manualStopRequested = false;
+      isRecording = false;
+      btnMic.classList.remove("recording");
+      btnMic.textContent = "🎤";
+      try { recognition.abort(); } catch {}
+    }
     addMsg("student", text);
     isBusy = true;
     btnSend.disabled = true;
@@ -2024,6 +2035,7 @@
     if (found) { currentCase = found; resetSession(); }
   };
   $("btnSanitizer").onclick = () => {
+    $("btnSanitizer").blur();
     startTimerIfNeeded();
     showOverlay("🧴 손소독 중...", 2, () => {
       sanitizerCount++; spendTime(3, true);
@@ -2056,8 +2068,27 @@
   userInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
-      if (!userInput.value.trim()) toggleMic(); else sendMessage();
+      e.stopPropagation();
+      if (isRecording) toggleMic();
+      else if (userInput.value.trim()) sendMessage();
+      else toggleMic();
     }
+  });
+  // 전역 Enter: 손소독제 등 다른 버튼에 포커스가 남아 있어도 손세척 대신 즉시 전송/마이크 토글!
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    if (currentTab !== "hx") return;
+    if (document.querySelector(".modal-backdrop.show")) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "TEXTAREA" || tag === "SELECT") return;
+    if (document.activeElement === userInput) return;
+    e.preventDefault();
+    if (document.activeElement && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
+    if (isRecording) toggleMic();
+    else if (userInput.value.trim()) sendMessage();
+    else toggleMic();
   });
   $("btnTtsToggle").onclick = () => {
     ttsEnabled = !ttsEnabled;

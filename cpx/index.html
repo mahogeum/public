@@ -1494,12 +1494,45 @@
     } catch { doneOnce(); }
   }
 
-  async function fetchGeminiTtsData(clean, voiceName) {
-    const cacheKey = `${voiceName}::${clean}`;
-    if (ttsCache.has(cacheKey)) return ttsCache.get(cacheKey);
-    const key = getApiKey();
-    if (!key) throw new Error("NO_KEY");
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=${encodeURIComponent(key)}`;
+  const TTS_MODELS = [
+    "gemini-3.8-flash-lite-tts",
+    "gemini-3.8-flash-tts",
+    "gemini-2.5-flash-preview-tts"
+  ];
+
+  // L16 raw PCM(gemini-2.5-flash-preview-tts 등)이 올 경우 44바이트 WAV 헤더를 씌워 재생 가능하게 변환
+  function ensureWavBytes(bytes, mime) {
+    if (!/l16|pcm/i.test(mime || "")) return { bytes, mime: mime || "audio/wav" };
+    const rateMatch = /rate=(\d+)/i.exec(mime || "");
+    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+    const chMatch = /channels=(\d+)/i.exec(mime || "");
+    const channels = chMatch ? parseInt(chMatch[1], 10) : 1;
+    const bitsPerSample = 16;
+    const dataLen = bytes.length;
+    const header = new ArrayBuffer(44);
+    const dv = new DataView(header);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, "RIFF");
+    dv.setUint32(4, 36 + dataLen, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true);
+    dv.setUint16(22, channels, true);
+    dv.setUint32(24, sampleRate, true);
+    dv.setUint32(28, sampleRate * channels * (bitsPerSample / 8), true);
+    dv.setUint16(32, channels * (bitsPerSample / 8), true);
+    dv.setUint16(34, bitsPerSample, true);
+    writeStr(36, "data");
+    dv.setUint32(40, dataLen, true);
+    const out = new Uint8Array(44 + dataLen);
+    out.set(new Uint8Array(header), 0);
+    out.set(bytes, 44);
+    return { bytes: out, mime: "audio/wav" };
+  }
+
+  async function requestGeminiTtsOnce(model, key, clean, voiceName) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1517,18 +1550,42 @@
     });
     if (!res.ok) {
       const body = await res.text().catch(() => "");
-      throw new Error(`TTS_HTTP_${res.status} ${body.slice(0, 80)}`);
+      throw new Error(`${model}_HTTP_${res.status} ${body.slice(0, 60)}`);
     }
     const data = await res.json();
     const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-    if (!inline || !inline.data) throw new Error("TTS_NO_DATA");
-    const mime = inline.mimeType || "audio/wav";
-    const bin = atob(inline.data);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const result = { bytes, mime, b64: inline.data };
-    ttsCache.set(cacheKey, result);
-    return result;
+    if (!inline || !inline.data) throw new Error(`${model}_NO_DATA`);
+    return inline;
+  }
+
+  async function fetchGeminiTtsData(clean, voiceName) {
+    const cacheKey = `${voiceName}::${clean}`;
+    if (ttsCache.has(cacheKey)) return ttsCache.get(cacheKey);
+    const key = getApiKey();
+    if (!key) throw new Error("NO_KEY");
+    let lastErr = null;
+    // 같은 voiceName으로 3개 AI TTS 모델 순차 우회 (429 속도제한 시 기계음 전환 방지!)
+    for (let i = 0; i < TTS_MODELS.length; i++) {
+      const m = TTS_MODELS[i];
+      try {
+        const inline = await requestGeminiTtsOnce(m, key, clean, voiceName);
+        const rawMime = inline.mimeType || "audio/wav";
+        const bin = atob(inline.data);
+        const rawBytes = new Uint8Array(bin.length);
+        for (let j = 0; j < bin.length; j++) rawBytes[j] = bin.charCodeAt(j);
+        const { bytes, mime } = ensureWavBytes(rawBytes, rawMime);
+        const result = { bytes, mime, b64: inline.data };
+        ttsCache.set(cacheKey, result);
+        return result;
+      } catch (err) {
+        lastErr = err;
+        // 429 등 일시 오류면 짧게 쉬고 다음 모델(같은 AI 목소리)로 시도
+        if (i < TTS_MODELS.length - 1) {
+          await new Promise(r => setTimeout(r, 400));
+        }
+      }
+    }
+    throw lastErr || new Error("TTS_ALL_FAILED");
   }
 
   async function speak(text, opts = {}) {
@@ -1631,8 +1688,9 @@
       }
     } catch (err) {
       if (token !== activeSpeakToken) return;
-      addSystemMsg(`AI 음성 오류: ${err?.message || err} (브라우저 음성으로 대체 시도할게요)`);
-      speakBrowserFallback(clean, token);
+      // 목소리가 갑자기 기계음으로 바뀌지 않도록 자동 폴백하지 않고 안내 후 다음 턴 진행
+      addSystemMsg(`AI 음성이 잠시 지연됐어요 (${err?.message || err}). [🔊 듣기]로 다시 들을 수 있어요.`);
+      finishSpeaking();
     }
   }
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1679,7 +1737,7 @@
       btnMic.textContent = "🎤";
       stageStatus.textContent = "대기 중";
       stageStatus.className = "stage-status";
-      // 사용자가 ⏹ 누르거나 2.5초 침묵 타이머가 끝났을 때만 전송
+      // 사용자가 ⏹ 누르거나 1초 침묵 타이머가 끝났을 때만 전송
       if (manualStopRequested) {
         manualStopRequested = false;
         const sendTxt = lastTranscript.trim();

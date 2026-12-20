@@ -1370,30 +1370,40 @@
     return "nod";
   }
 
-  // TTS & STT (Gemini AI 음성 WAV + 단일 <audio playsinline>로 iPad/iOS 완벽 호환)
+  // TTS & STT (Gemini AI 음성 WAV + Web Audio API & <audio playsinline> 이중 재생으로 iPad/iOS 완벽 호환)
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   let ttsUnlocked = false;
   let ttsFallbackTimer = null;
   const audioEl = $("patientAudio");
   const ttsCache = new Map();
   let activeSpeakToken = 0;
+  let webAudioCtx = null;
+  let activeBufferSrc = null;
 
-  // 0.05초 무음 WAV (iPad Safari 단일 <audio> 엘리먼트 사전 잠금 해제용)
-  const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+  function ensureAudioCtx() {
+    if (!webAudioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) webAudioCtx = new AC();
+    }
+    return webAudioCtx;
+  }
 
   function unlockTTS() {
+    const ctx = ensureAudioCtx();
+    if (ctx && ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
     if (ttsUnlocked) return;
-    ttsUnlocked = true;
-    if (audioEl) {
+    if (ctx) {
       try {
-        audioEl.src = SILENT_WAV;
-        const p = audioEl.play();
-        if (p && p.then) {
-          p.then(() => { audioEl.pause(); audioEl.currentTime = 0; }).catch(() => { ttsUnlocked = false; });
-        }
-      } catch {
-        ttsUnlocked = false;
-      }
+        // 1샘플 무음 버퍼 재생으로 iOS/iPadOS Safari Web Audio 완전 해제
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+        ttsUnlocked = true;
+      } catch {}
     }
     if (window.speechSynthesis && speechSynthesis.resume) {
       try { speechSynthesis.resume(); } catch {}
@@ -1447,6 +1457,10 @@
   function stopCurrentAudio() {
     activeSpeakToken++;
     if (ttsFallbackTimer) { clearTimeout(ttsFallbackTimer); ttsFallbackTimer = null; }
+    if (activeBufferSrc) {
+      try { activeBufferSrc.onended = null; activeBufferSrc.stop(); } catch {}
+      activeBufferSrc = null;
+    }
     if (audioEl) {
       try { audioEl.pause(); audioEl.onended = null; audioEl.onerror = null; } catch {}
     }
@@ -1480,7 +1494,7 @@
     } catch { doneOnce(); }
   }
 
-  async function fetchGeminiTtsUrl(clean, voiceName) {
+  async function fetchGeminiTtsData(clean, voiceName) {
     const cacheKey = `${voiceName}::${clean}`;
     if (ttsCache.has(cacheKey)) return ttsCache.get(cacheKey);
     const key = getApiKey();
@@ -1501,7 +1515,10 @@
         }
       })
     });
-    if (!res.ok) throw new Error(`TTS_HTTP_${res.status}`);
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`TTS_HTTP_${res.status} ${body.slice(0, 80)}`);
+    }
     const data = await res.json();
     const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
     if (!inline || !inline.data) throw new Error("TTS_NO_DATA");
@@ -1509,10 +1526,9 @@
     const bin = atob(inline.data);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const blob = new Blob([bytes], { type: mime });
-    const objUrl = URL.createObjectURL(blob);
-    ttsCache.set(cacheKey, objUrl);
-    return objUrl;
+    const result = { bytes, mime, b64: inline.data };
+    ttsCache.set(cacheKey, result);
+    return result;
   }
 
   async function speak(text, opts = {}) {
@@ -1525,7 +1541,12 @@
     const clean = (text || "").trim();
     if (!clean) { finishSpeaking(); return; }
     const selVal = $("voiceSelect") ? $("voiceSelect").value : "auto";
-    if (selVal === "browser" || !getApiKey() || !audioEl) {
+    if (selVal === "browser") {
+      speakBrowserFallback(clean, token);
+      return;
+    }
+    if (!getApiKey()) {
+      addSystemMsg("🔊 AI 음성을 쓰려면 우상단 🔑 API 키를 먼저 입력해 주세요!");
       speakBrowserFallback(clean, token);
       return;
     }
@@ -1533,41 +1554,84 @@
       stageStatus.textContent = "목소리 준비 중...";
       stageStatus.className = "stage-status speaking";
       const voiceName = pickGeminiVoice();
-      const objUrl = await fetchGeminiTtsUrl(clean, voiceName);
+      const { bytes, mime, b64 } = await fetchGeminiTtsData(clean, voiceName);
       if (token !== activeSpeakToken) return;
       const rateVal = parseFloat($("rateSelect").value || "1.0");
-      audioEl.src = objUrl;
-      audioEl.playbackRate = isNaN(rateVal) ? 1.0 : rateVal;
+      const rate = isNaN(rateVal) ? 1.0 : rateVal;
       let finished = false;
       const doneOnce = () => {
         if (finished || token !== activeSpeakToken) return;
         finished = true;
         finishSpeaking();
       };
-      audioEl.onplay = () => {
-        if (token !== activeSpeakToken) return;
-        patientSvg.classList.add("talking");
-        stageStatus.textContent = "말하는 중...";
-        stageStatus.className = "stage-status speaking";
-      };
-      audioEl.onended = doneOnce;
-      audioEl.onerror = doneOnce;
-      ttsFallbackTimer = setTimeout(doneOnce, Math.min(25000, Math.max(5000, clean.length * 350)));
-      const p = audioEl.play();
-      if (p && p.catch) {
-        p.catch(() => {
+
+      // 1순위: Web Audio API (iPad/iOS Safari 자동재생 가장 안정적!)
+      const ctx = ensureAudioCtx();
+      if (ctx) {
+        try {
+          if (ctx.state === "suspended") await ctx.resume();
+          const bufCopy = bytes.buffer.slice(0);
+          const audioBuf = await new Promise((resolve, reject) => {
+            try {
+              const maybeP = ctx.decodeAudioData(bufCopy, resolve, reject);
+              if (maybeP && maybeP.then) maybeP.then(resolve, reject);
+            } catch (e) { reject(e); }
+          });
           if (token !== activeSpeakToken) return;
-          if (ttsFallbackTimer) { clearTimeout(ttsFallbackTimer); ttsFallbackTimer = null; }
-          stageStatus.textContent = "🔊 듣기 탭!";
-          stageStatus.className = "stage-status";
-          if (!opts.force) {
-            addSystemMsg("아이패드 자동재생이 한 번 막혔어요. 환자 말풍선의 [🔊 듣기]를 눌러 주시면 바로 들려요!");
-          }
-          finishSpeaking();
-        });
+          const src = ctx.createBufferSource();
+          src.buffer = audioBuf;
+          src.playbackRate.value = rate;
+          src.connect(ctx.destination);
+          activeBufferSrc = src;
+          patientSvg.classList.add("talking");
+          stageStatus.textContent = "말하는 중...";
+          stageStatus.className = "stage-status speaking";
+          src.onended = () => {
+            if (activeBufferSrc === src) activeBufferSrc = null;
+            doneOnce();
+          };
+          ttsFallbackTimer = setTimeout(doneOnce, Math.min(30000, Math.max(4000, Math.round((audioBuf.duration * 1000) / rate) + 1500)));
+          src.start(0);
+          return;
+        } catch (waErr) {
+          // Web Audio 실패 시 2순위 <audio data URI>로 폴백
+          console.warn("WebAudio failed, falling back to <audio>", waErr);
+        }
       }
-    } catch {
+
+      // 2순위: <audio playsinline> with data URI
+      if (audioEl) {
+        audioEl.src = `data:${mime};base64,${b64}`;
+        audioEl.playbackRate = rate;
+        audioEl.onplay = () => {
+          if (token !== activeSpeakToken) return;
+          patientSvg.classList.add("talking");
+          stageStatus.textContent = "말하는 중...";
+          stageStatus.className = "stage-status speaking";
+        };
+        audioEl.onended = doneOnce;
+        audioEl.onerror = () => {
+          addSystemMsg("오디오 재생에 실패했어요. 말풍선 [🔊 듣기] 버튼을 눌러 다시 시도해 주세요.");
+          doneOnce();
+        };
+        ttsFallbackTimer = setTimeout(doneOnce, Math.min(25000, Math.max(5000, clean.length * 350)));
+        const p = audioEl.play();
+        if (p && p.catch) {
+          p.catch((err) => {
+            if (token !== activeSpeakToken) return;
+            if (ttsFallbackTimer) { clearTimeout(ttsFallbackTimer); ttsFallbackTimer = null; }
+            addSystemMsg(`자동재생이 막혔어요 (${err?.name || "blocked"}). 환자 말풍선 [🔊 듣기]를 눌러 주세요!`);
+            patientSvg.classList.remove("talking");
+            stageStatus.textContent = "🔊 듣기 탭!";
+            stageStatus.className = "stage-status";
+          });
+        }
+      } else {
+        speakBrowserFallback(clean, token);
+      }
+    } catch (err) {
       if (token !== activeSpeakToken) return;
+      addSystemMsg(`AI 음성 오류: ${err?.message || err} (브라우저 음성으로 대체 시도할게요)`);
       speakBrowserFallback(clean, token);
     }
   }

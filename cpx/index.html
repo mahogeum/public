@@ -1637,35 +1637,76 @@
   }
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let lastTranscript = "";
+  let committedTranscript = "";
+  let silenceTimer = null;
+  let manualStopRequested = false;
   let micAutoWarned = false;
+  const SILENCE_SEND_MS = 1000; // 1초 침묵 후 자동 전송
+
+  function clearSilenceTimer() {
+    if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+  }
+  function scheduleSilenceSend() {
+    clearSilenceTimer();
+    if (!lastTranscript.trim()) return;
+    silenceTimer = setTimeout(() => {
+      if (!isRecording) return;
+      manualStopRequested = true;
+      try { recognition.stop(); } catch {}
+    }, SILENCE_SEND_MS);
+  }
+
   if (SpeechRec) {
     recognition = new SpeechRec();
     recognition.lang = "ko-KR";
     recognition.interimResults = true;
-    recognition.continuous = false;
+    recognition.continuous = true;
     recognition.onresult = (e) => {
-      let str = "";
-      for (let i = 0; i < e.results.length; i++) str += e.results[i][0].transcript;
-      lastTranscript = str.trim();
-      userInput.value = str;
+      let cur = "";
+      for (let i = 0; i < e.results.length; i++) cur += e.results[i][0].transcript;
+      const merged = (committedTranscript ? committedTranscript + " " : "") + cur.trim();
+      lastTranscript = merged.trim();
+      userInput.value = lastTranscript;
       setReaction("listening");
+      stageStatus.textContent = "듣는 중... (1초 뒤 전송)";
+      stageStatus.className = "stage-status listening";
+      scheduleSilenceSend();
     };
     recognition.onend = () => {
+      clearSilenceTimer();
       isRecording = false;
       btnMic.classList.remove("recording");
       btnMic.textContent = "🎤";
       stageStatus.textContent = "대기 중";
       stageStatus.className = "stage-status";
-      if (lastTranscript && !isBusy) {
-        const sendTxt = lastTranscript;
+      // 사용자가 ⏹ 누르거나 2.5초 침묵 타이머가 끝났을 때만 전송
+      if (manualStopRequested) {
+        manualStopRequested = false;
+        const sendTxt = lastTranscript.trim();
         lastTranscript = "";
-        sendMessage(sendTxt);
-      } else {
-        lastTranscript = "";
-        if (liveVoiceMode && currentTab === "hx" && !isBusy) setTimeout(startMicOnce, 600);
+        committedTranscript = "";
+        if (sendTxt && !isBusy) {
+          sendMessage(sendTxt);
+        } else if (liveVoiceMode && currentTab === "hx" && !isBusy) {
+          setTimeout(startMicOnce, 500);
+        }
+        return;
+      }
+      // iOS/브라우저가 중간에 혼자 끊었을 때: 아직 말 중일 수 있으므로 자동 전송하지 않고 이어 듣기 시도
+      if (lastTranscript.trim()) {
+        committedTranscript = lastTranscript.trim();
+        scheduleSilenceSend();
+        if (liveVoiceMode && currentTab === "hx" && !isBusy) {
+          setTimeout(() => startMicOnce(true), 200);
+        } else {
+          stageStatus.textContent = "⏸ 이어 말하려면 🎤 / 끝났으면 보내기";
+        }
+      } else if (liveVoiceMode && currentTab === "hx" && !isBusy) {
+        setTimeout(startMicOnce, 600);
       }
     };
     recognition.onerror = (ev) => {
+      clearSilenceTimer();
       isRecording = false;
       btnMic.classList.remove("recording");
       btnMic.textContent = "🎤";
@@ -1678,11 +1719,16 @@
       }
     };
   }
-  function startMicOnce() {
+  function startMicOnce(keepText = false) {
     if (!recognition || isRecording || isBusy) return;
     if (window.speechSynthesis) { try { speechSynthesis.cancel(); } catch {} }
     startTimerIfNeeded();
-    lastTranscript = "";
+    clearSilenceTimer();
+    manualStopRequested = false;
+    if (!keepText) {
+      lastTranscript = "";
+      committedTranscript = "";
+    }
     isRecording = true;
     btnMic.classList.add("recording");
     btnMic.textContent = "⏹";
@@ -1707,9 +1753,11 @@
     unlockTTS();
     if (!recognition) { addSystemMsg("음성 입력은 Chrome/Edge 또는 최신 Safari에서 지원돼요."); return; }
     if (isRecording) {
+      manualStopRequested = true;
+      clearSilenceTimer();
       recognition.stop();
     } else {
-      startMicOnce();
+      startMicOnce(Boolean(committedTranscript));
     }
   }
   $("btnLiveMode").onclick = () => {

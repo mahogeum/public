@@ -1476,8 +1476,12 @@
     const doneOnce = () => { if (finished || token !== activeSpeakToken) return; finished = true; finishSpeaking(); };
     const u = new SpeechSynthesisUtterance(clean);
     u.lang = "ko-KR";
-    const rateVal = parseFloat($("rateSelect").value || "1.0");
-    u.rate = isNaN(rateVal) ? 1.0 : rateVal;
+    if (!fixedBrowserVoice && voices.length) {
+      fixedBrowserVoice = voices.find(v => v.localService && v.lang && v.lang.toLowerCase().startsWith("ko")) || voices[0];
+    }
+    if (fixedBrowserVoice) u.voice = fixedBrowserVoice;
+    const rateVal = parseFloat($("rateSelect").value || "1.08");
+    u.rate = isNaN(rateVal) ? 1.08 : rateVal;
     u.onstart = () => {
       if (token !== activeSpeakToken) return;
       patientSvg.classList.add("talking");
@@ -1499,6 +1503,9 @@
     "gemini-3.8-flash-tts",
     "gemini-2.5-flash-preview-tts"
   ];
+  const ttsCooldownUntil = {}; // 429 뜬 모델 60초간 즉시 스킵 (지연 원천 차단!)
+  const inFlightTts = new Map(); // 동일 문장 중복 TTS API 호출 방지!
+  let fixedBrowserVoice = null;
 
   // L16 raw PCM(gemini-2.5-flash-preview-tts 등)이 올 경우 44바이트 WAV 헤더를 씌워 재생 가능하게 변환
   function ensureWavBytes(bytes, mime) {
@@ -1561,31 +1568,38 @@
   async function fetchGeminiTtsData(clean, voiceName) {
     const cacheKey = `${voiceName}::${clean}`;
     if (ttsCache.has(cacheKey)) return ttsCache.get(cacheKey);
+    if (inFlightTts.has(cacheKey)) return inFlightTts.get(cacheKey);
     const key = getApiKey();
     if (!key) throw new Error("NO_KEY");
-    let lastErr = null;
-    // 같은 voiceName으로 3개 AI TTS 모델 순차 우회 (429 속도제한 시 기계음 전환 방지!)
-    for (let i = 0; i < TTS_MODELS.length; i++) {
-      const m = TTS_MODELS[i];
-      try {
-        const inline = await requestGeminiTtsOnce(m, key, clean, voiceName);
-        const rawMime = inline.mimeType || "audio/wav";
-        const bin = atob(inline.data);
-        const rawBytes = new Uint8Array(bin.length);
-        for (let j = 0; j < bin.length; j++) rawBytes[j] = bin.charCodeAt(j);
-        const { bytes, mime } = ensureWavBytes(rawBytes, rawMime);
-        const result = { bytes, mime, b64: inline.data };
-        ttsCache.set(cacheKey, result);
-        return result;
-      } catch (err) {
-        lastErr = err;
-        // 429 등 일시 오류면 짧게 쉬고 다음 모델(같은 AI 목소리)로 시도
-        if (i < TTS_MODELS.length - 1) {
-          await new Promise(r => setTimeout(r, 400));
+    const task = (async () => {
+      const now = Date.now();
+      let lastErr = null;
+      for (let i = 0; i < TTS_MODELS.length; i++) {
+        const m = TTS_MODELS[i];
+        if (ttsCooldownUntil[m] && now < ttsCooldownUntil[m]) continue;
+        try {
+          const inline = await requestGeminiTtsOnce(m, key, clean, voiceName);
+          const rawMime = inline.mimeType || "audio/wav";
+          const bin = atob(inline.data);
+          const rawBytes = new Uint8Array(bin.length);
+          for (let j = 0; j < bin.length; j++) rawBytes[j] = bin.charCodeAt(j);
+          const { bytes, mime } = ensureWavBytes(rawBytes, rawMime);
+          const result = { bytes, mime, b64: inline.data };
+          ttsCache.set(cacheKey, result);
+          return result;
+        } catch (err) {
+          lastErr = err;
+          if (/429/.test(err?.message || "")) {
+            ttsCooldownUntil[m] = Date.now() + 60000; // 429 뜬 모델은 60초간 건너뛰기!
+          }
         }
       }
-    }
-    throw lastErr || new Error("TTS_ALL_FAILED");
+      throw lastErr || new Error("TTS_ALL_COOLDOWN");
+    })().finally(() => {
+      inFlightTts.delete(cacheKey);
+    });
+    inFlightTts.set(cacheKey, task);
+    return task;
   }
 
   async function speak(text, opts = {}) {
@@ -1688,9 +1702,8 @@
       }
     } catch (err) {
       if (token !== activeSpeakToken) return;
-      // 목소리가 갑자기 기계음으로 바뀌지 않도록 자동 폴백하지 않고 안내 후 다음 턴 진행
-      addSystemMsg(`AI 음성이 잠시 지연됐어요 (${err?.message || err}). [🔊 듣기]로 다시 들을 수 있어요.`);
-      finishSpeaking();
+      // 3개 AI 모델이 모두 429 한도 초과일 땐 지연 없이 고정 한국어 음성으로 바로 말하기!
+      speakBrowserFallback(clean, token);
     }
   }
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1701,7 +1714,7 @@
   let prefetched = null; // { text, rawReply, mood, cleanReply, ttsPromise }
   let manualStopRequested = false;
   let micAutoWarned = false;
-  const SILENCE_SEND_MS = 700; // 말 끝나고 0.7초 침묵 후 즉시 전송!
+  const SILENCE_SEND_MS = 500; // 말 끝나고 0.5초 침묵 후 즉시 전송!
 
   function clearSilenceTimer() {
     if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
@@ -1728,11 +1741,7 @@
       const m = rawReply.match(/^\[감정:\s*(neutral|worried|pain|surprised|relieved|sad|nod)\]\s*/i);
       const mood = m ? m[1].toLowerCase() : inferMoodFromText(rawReply);
       const cleanReply = rawReply.replace(/^\[감정:[^\]]*\]\s*/i, "").trim();
-      // 대답 텍스트가 나오자마자 같은 턴에서 음성 WAV도 미리 받아 둠!
-      const selVal = $("voiceSelect") ? $("voiceSelect").value : "auto";
-      if (ttsEnabled && selVal !== "browser" && cleanReply) {
-        fetchGeminiTtsData(cleanReply, pickGeminiVoice()).catch(() => {});
-      }
+      // 429 무료 한도 절약: 프리페치에서는 텍스트 답변만 미리 생성! (TTS는 확정된 1번만 호출)
       return { rawReply, mood, cleanReply };
     })().catch(() => null);
   }
@@ -1766,7 +1775,7 @@
       lastTranscript = merged.trim();
       userInput.value = lastTranscript;
       setReaction("listening");
-      stageStatus.textContent = "듣는 중... (0.7초 뒤 즉시 전송)";
+      stageStatus.textContent = "듣는 중... (0.5초 뒤 즉시 전송)";
       stageStatus.className = "stage-status listening";
       scheduleSilenceSend();
     };

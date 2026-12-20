@@ -429,6 +429,11 @@
         <option value="1.08" selected>보통(빠름)</option>
         <option value="1.2">아주 빠르게</option>
       </select>
+      <select id="silenceModeSelect" title="말 전송 방식">
+        <option value="0" selected>안 끊음 (⏹/Enter 전송)</option>
+        <option value="1500">1.5초 침묵 전송</option>
+        <option value="2500">2.5초 침묵 전송</option>
+      </select>
       <button class="toggle-btn" id="btnTestVoice">들어보기</button>
       <audio id="patientAudio" playsinline preload="auto" style="display:none"></audio>
       <span style="margin-left:auto;font-size:11px;color:var(--muted)" id="apiStatusText"></span>
@@ -1415,12 +1420,12 @@
     if (!sel) return;
     sel.innerHTML = "";
     const opts = [
-      ["auto", "AI 자동 (성별 맞춤)"],
+      ["browser", "빠른 기본 한국어 (지연 0초)"],
+      ["auto", "AI 자동 (성별 맞춤 · 느림)"],
       ["Kore", "AI 여성 · 차분 (Kore)"],
       ["Aoede", "AI 여성 · 밝음 (Aoede)"],
       ["Puck", "AI 남성 · 자연 (Puck)"],
       ["Charon", "AI 남성 · 중저음 (Charon)"],
-      ["browser", "브라우저 내장 음성"],
     ];
     opts.forEach(([val, label]) => {
       const opt = document.createElement("option");
@@ -1745,22 +1750,37 @@
       return { rawReply, mood, cleanReply };
     })().catch(() => null);
   }
+  function getSilenceMs() {
+    const el = $("silenceModeSelect");
+    const v = el ? parseInt(el.value, 10) : 0;
+    return isNaN(v) ? 0 : v;
+  }
   function scheduleSilenceSend() {
     clearSilenceTimer();
     clearPrefetch();
     const curTxt = lastTranscript.trim();
     if (!curTxt) return;
-    // 말하는 도중 잠깐 멈춘 0.25초 시점에 뒤에서 답변+음성 미리 생성 시작!
+    // 말 잠깐 멈춘 0.35초 시점에 뒤에서 답변 텍스트만 미리 생성 (버튼 누르는 순간 즉시 대답!)
     prefetchTimer = setTimeout(() => {
       if (isRecording && lastTranscript.trim() === curTxt) {
         startPrefetch(curTxt);
       }
-    }, 250);
+    }, 350);
+    // 0(기본값) = 절대 중간에 끊지 않고 사용자가 ⏹ 또는 Enter 누를 때만 전송!
+    const ms = getSilenceMs();
+    if (ms <= 0) return;
     silenceTimer = setTimeout(() => {
-      if (!isRecording) return;
+      if (!isRecording || isBusy) return;
+      const sendTxt = lastTranscript.trim();
+      lastTranscript = "";
+      committedTranscript = "";
       manualStopRequested = true;
       try { recognition.stop(); } catch {}
-    }, SILENCE_SEND_MS);
+      isRecording = false;
+      btnMic.classList.remove("recording");
+      btnMic.textContent = "🎤";
+      if (sendTxt) sendMessage(sendTxt);
+    }, ms);
   }
 
   if (SpeechRec) {
@@ -1775,7 +1795,8 @@
       lastTranscript = merged.trim();
       userInput.value = lastTranscript;
       setReaction("listening");
-      stageStatus.textContent = "듣는 중... (0.5초 뒤 즉시 전송)";
+      const ms = getSilenceMs();
+      stageStatus.textContent = ms > 0 ? `듣는 중... (${(ms/1000).toFixed(1)}초 뒤 전송)` : "듣는 중... (다 말하면 ⏹/Enter)";
       stageStatus.className = "stage-status listening";
       scheduleSilenceSend();
     };
@@ -1925,10 +1946,12 @@
         mood = inferMoodFromText(text);
         cleanReply = `(데모 모드) "${text}"라고 말씀하셨군요! 우상단 [API 키 설정]에 Gemini 키를 입력하면 실제 AI 환자가 질문에 맞춰 바로 반응해요.`;
       } else {
-        // 말하던 중 미리 생각해 둔 답변(프리페치)이 정확히 일치하면 0초 만에 즉시 사용!
+        // 말하던 중 미리 생각해 둔 답변(프리페치)이 일치하거나 매우 유사하면 즉시 사용!
         let hit = null;
-        if (prefetched && prefetched.text === text && prefetched.promise) {
-          hit = await prefetched.promise;
+        if (prefetched && prefetched.promise) {
+          const pTxt = (prefetched.text || "").trim();
+          const isMatch = pTxt === text || (pTxt.length >= 6 && (text.startsWith(pTxt) || pTxt.startsWith(text)) && Math.abs(text.length - pTxt.length) <= 4);
+          if (isMatch) hit = await prefetched.promise;
         }
         prefetched = null;
         if (hit && hit.cleanReply) {
